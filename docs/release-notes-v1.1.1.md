@@ -28,6 +28,15 @@
 - `makensis -WX wsl-gui-manager.nsi`: 警告 0 / エラー 0
 - GitHub Actions（MSVC CI）: 成功
 
+## Code signing policy
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation
+
+- 本プロジェクトは OSS 向け無料コード署名（SignPath Foundation）への申請を準備中です。承認前の公開ビルド（本 v1.1.1 を含む）は未署名で、承認後に公式リリースのインストーラー / 実行ファイルが SignPath.io 経由で署名されます。
+- Committers, reviewers, and approvers: [@hikaproj](https://github.com/hikaproj) (https://github.com/hikaproj)
+- Privacy policy: This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+- 詳細: [docs/code-signing-policy.md](https://github.com/hikaproj/wsl-gui-manager/blob/main/docs/code-signing-policy.md)
+
 ## ダウンロード
 - `WSL-GUI-Manager-Setup-1.1.1.exe`: インストーラー（新規 / 更新 / 修復、アンインストーラー付き）
 - `WSL-GUI-Manager-Portable-1.1.1.zip`: ポータブル版

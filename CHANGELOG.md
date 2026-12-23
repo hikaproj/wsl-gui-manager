@@ -14,6 +14,9 @@ All notable changes to WSL GUI Manager are documented here.
   - `_AddInstalledSize` now checks `FileExists` and `Errors` before `FileSeek`, so a missing file can never confuse the size calculation.
 - Added 18 localized `DetailPrint` progress messages (8 languages) for every install / uninstall step: process stop, file copy, shortcuts, uninstaller creation, size measurement, registry, data removal and completion. The log and progress bar now advance from the first step.
 
+### Added - Documentation
+- `docs/code-signing-policy.md`: code signing policy for the SignPath Foundation application (SignPath.io signing statement, team roles, privacy policy) with a Japanese summary; linked from `README.md` and the v1.1.1 release notes. The SignPath Foundation application is in preparation and approval is pending, so current release builds remain unsigned.
+
 ### Verification
 - Unit tests (`scripts/test-linux.sh`): all checks passed.
 - `scripts/check-emoji.py .`: 0 emoji. `scripts/check-msix-assets.py`: OK (Version 1.1.1.0).

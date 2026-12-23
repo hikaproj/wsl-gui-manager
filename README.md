@@ -120,6 +120,15 @@ GitHub Releases から取得できます。
 
 要件: Windows 10 バージョン 2004 (ビルド 19041) 以降または Windows 11（x64）、WSL2。
 
+## Code signing policy
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation
+
+- 本プロジェクトは OSS 向け無料コード署名（SignPath Foundation）への申請を準備中です。承認前の公開ビルドは未署名で、承認後に公式リリースのインストーラー / 実行ファイルが SignPath.io 経由で署名されます。
+- Committers, reviewers, and approvers: [@hikaproj](https://github.com/hikaproj) (https://github.com/hikaproj)
+- Privacy policy: This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+- 詳細: [docs/code-signing-policy.md](docs/code-signing-policy.md)
+
 ## ビルド
 
 ### Windows（MSVC または MinGW-w64 / CMake）
@@ -153,6 +162,7 @@ scripts/test-linux.sh build/tests
 - [WSL コマンド対応表](docs/wsl-command-coverage.md): Microsoft Learn の WSL ドキュメントに記載されたコマンド・オプション・設定項目との対応
 - [他の言語の README](docs/i18n/README.en.md): English / 简体中文 / 繁體中文 / 한국어 / Español / Français / Deutsch
 - [CHANGELOG](CHANGELOG.md)
+- [Code signing policy](docs/code-signing-policy.md): コード署名ポリシーとプライバシー方針
 
 ## ライセンス
 
