@@ -19,6 +19,9 @@ enum class TrayCommand {
     StopAll,
     OpenTemplates,
     OpenSettings,
+    ThemeSystem,
+    ThemeLight,
+    ThemeDark,
     Exit,
 };
 
@@ -55,10 +58,14 @@ constexpr int kIdTemplates = 40201;
 constexpr int kIdSettings = 40202;
 constexpr int kIdExit = 40203;
 constexpr int kIdNoDistros = 40204;
+constexpr int kIdThemeSystem = 40205;
+constexpr int kIdThemeLight = 40206;
+constexpr int kIdThemeDark = 40207;
 constexpr int kIdDistroBase = 41000;
 constexpr int kIdWindowRestoreMessage = 0x8003; // WM_APP + 3
 constexpr int kTrayCallbackMessage = 0x8001;   // WM_APP + 1
 constexpr int kRunDoneMessage = 0x8002;        // WM_APP + 2
+constexpr int kQuitMessage = 0x8005;           // WM_APP + 5: graceful exit requested by --quit
 
 // Distro submenu ids: base + index * 10 + slot
 constexpr int kSlotMenu = 0;
@@ -76,6 +83,7 @@ struct StartupOptions {
     bool minimized = false;  // --minimized: start minimized
     bool show_help = false;  // --help
     bool show_version = false; // --version
+    bool quit = false;       // --quit: ask a running instance to exit gracefully
     std::string distro;      // --distro <name>
 };
 

@@ -46,7 +46,7 @@ HWND make_dlg_ctrl(HWND parent, const wchar_t* cls, const std::string& text, DWO
 {
     HWND c = CreateWindowExW(0, cls, widen(text).c_str(), style, S(x), S(y), S(w), S(h), parent,
                              reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_app.inst, nullptr);
-    if (c && g_app.font) SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.font), TRUE);
+    if (c) fl::set_font_kind(c, fl::FK_BODY);
     return c;
 }
 
@@ -109,6 +109,7 @@ LRESULT CALLBACK cui_dlg_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         st = reinterpret_cast<CuiState*>(cs->lpCreateParams);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
         st->hwnd = hwnd;
+        fl::apply_window_chrome(hwnd);
 
         const char* label_keys[7] = {"cui.distro", "cui.terminal", "cui.user", "cui.cwd", "cui.shell_type",
                                      "cui.exec_command", "cui.preview"};
@@ -142,24 +143,37 @@ LRESULT CALLBACK cui_dlg_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         combo_set_index(st->shell, 0);
         st->exec = make_dlg_ctrl(hwnd, L"EDIT", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
                                  195, 178, 345, 24, IDC_CUI_EXEC);
-        st->system = make_dlg_ctrl(hwnd, L"BUTTON", trs("cui.system"),
-                                   WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, 195, 210, 345, 22, IDC_CUI_SYSTEM);
+        st->system = make_dlg_ctrl(hwnd, fl::kToggleClass, trs("cui.system"),
+                                   WS_CHILD | WS_VISIBLE | WS_TABSTOP, 195, 208, 345, 26, IDC_CUI_SYSTEM);
 
         st->preview = make_dlg_ctrl(hwnd, L"EDIT", "",
-                                    WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_READONLY | WS_VSCROLL | ES_AUTOVSCROLL,
+                                    WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_READONLY | WS_VSCROLL | ES_AUTOVSCROLL | WS_BORDER,
                                     16, 264, 524, 68, IDC_CUI_PREVIEW);
         if (st->preview) {
-            SendMessageW(st->preview, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontMono), TRUE);
             SetPropW(st->preview, L"wslgm_mono", reinterpret_cast<HANDLE>(1));
+            SetPropW(st->preview, L"fl_log", reinterpret_cast<HANDLE>(1));
+            fl::set_font_kind(st->preview, fl::FK_MONO_SMALL);
         }
 
-        st->launch = make_dlg_ctrl(hwnd, L"BUTTON", trs("cui.launch"),
-                                   WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 290, 346, 120, 30, IDC_CUI_LAUNCH);
-        st->cancel = make_dlg_ctrl(hwnd, L"BUTTON", trs("btn.cancel"),
-                                   WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 420, 346, 120, 30, IDC_CUI_CANCEL);
+        st->launch = make_dlg_ctrl(hwnd, fl::kButtonClass, trs("cui.launch"),
+                                   WS_CHILD | WS_VISIBLE | WS_TABSTOP, 290, 346, 120, 32, IDC_CUI_LAUNCH);
+        st->cancel = make_dlg_ctrl(hwnd, fl::kButtonClass, trs("btn.cancel"),
+                                   WS_CHILD | WS_VISIBLE | WS_TABSTOP, 420, 346, 120, 32, IDC_CUI_CANCEL);
+        if (st->launch) fl::set_button_style(st->launch, fl::BtnStyle::Primary);
         update_cui_preview(st);
         return 0;
     }
+    case WM_ERASEBKGND: {
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        FillRect(reinterpret_cast<HDC>(wp), &rc, fl::window_brush());
+        return 1;
+    }
+    case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLOREDIT:
+    case WM_CTLCOLORLISTBOX:
+    case WM_CTLCOLORBTN:
+        return reinterpret_cast<LRESULT>(fl::ctl_color(reinterpret_cast<HDC>(wp), reinterpret_cast<HWND>(lp), msg));
     case WM_COMMAND: {
         int id = LOWORD(wp);
         int code = HIWORD(wp);
@@ -208,7 +222,7 @@ void open_cui_dialog(const std::string& initial_distro)
         wc.lpfnWndProc = cui_dlg_proc;
         wc.hInstance = g_app.inst;
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+        wc.hbrBackground = nullptr;
         wc.lpszClassName = cls;
         RegisterClassExW(&wc);
         registered = true;

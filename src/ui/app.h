@@ -24,10 +24,14 @@
 #include "../core/template_store.h"
 #include "../core/text_codec.h"
 #include "../core/tray_model.h"
+#include "../core/ui_layout.h"
 #include "../core/wsl_commands.h"
 #include "../core/wsl_parser.h"
 #include "ui_util.h"
 #include "resource.h"
+
+#define WSLGM_VERSION L"1.1.0"
+#define WSLGM_VERSION_A "1.1.0"
 
 enum PageId {
     PAGE_DASHBOARD = 0,
@@ -79,23 +83,50 @@ struct App {
     bool distrosQueued = false;
     bool onlineLoading = false;
     bool onlineQueued = false;
+    int defaultWslVersion = 0; // from HKCU\...\Lxss\DefaultVersion, 0 when unknown
 
-    // Frame controls
+    // Fluent frame
+    HWND hosts[PAGE_COUNT]{};
+    std::vector<HWND> headerControls[PAGE_COUNT];
+    std::vector<HWND> pageControls[PAGE_COUNT];
+    int currentPage = PAGE_DASHBOARD;
+    RECT contentRect{};
+    RECT headerRect{};
+    RECT bodyRect{};
+    RECT dockRect{};
+    RECT sidebarRect{};
+    RECT pillRect{};
+    RECT previewLabelRect{};
+    RECT logLabelRect{};
+    int headerButtonsWidth = 0;
+    int hoverNav = -1;
+    bool hoverTheme = false;
+    bool sidebarMouseTracked = false;
+
+    // Old frame fields kept as null for source compatibility
     HWND sidebarTitle = nullptr;
     HWND sidebarSubtitle = nullptr;
     HWND tabButtons[PAGE_COUNT]{};
-    std::vector<HWND> pageControls[PAGE_COUNT];
-    int currentPage = PAGE_DASHBOARD;
     HWND previewLabel = nullptr;
     HWND previewEdit = nullptr;
     HWND copyBtn = nullptr;
     HWND logLabel = nullptr;
     HWND logEdit = nullptr;
     HWND statusLabel = nullptr;
+    HWND clearBtn = nullptr;
+    HWND collapseBtn = nullptr;
+    std::string statusText;
     std::string previewCommand;
     std::string logBuffer;
 
-    RECT contentRect{};
+    // Runtime execution state
+    int runningTasks = 0;
+    bool haveLastExit = false;
+    bool lastTaskOk = true;
+    int lastExitCode = 0;
+    UINT_PTR progressTimer = 0;
+    bool dockExpanded = false;
+    bool dockUserToggled = false;
 
     // Tray state
     NOTIFYICONDATAW nid{};
@@ -141,6 +172,9 @@ bool is_checked(HWND h);
 void set_checked(HWND h, bool v);
 void enable_ctrl(HWND h, bool enabled);
 
+// Header action buttons (right side of the page header)
+HWND make_header_button(int page, int id, const std::string& text, fl::BtnStyle style = fl::BtnStyle::Secondary);
+
 // Async execution
 using DoneCallback = std::function<void(const proc::ProcessResult&)>;
 void run_command_async(const std::string& command_line, const std::string& label, DoneCallback on_done, bool log_output = true);
@@ -164,6 +198,9 @@ void apply_fonts_all();
 void save_settings_to_disk();
 void apply_autostart_registry(bool enable);
 void recreate_fonts();
+void apply_theme_setting();
+void layout_current_page();
+void set_dock_expanded(bool expanded);
 
 // CUI launching
 std::string build_cui_command_preview(const std::string& distro, const std::string& terminal, const std::string& user,

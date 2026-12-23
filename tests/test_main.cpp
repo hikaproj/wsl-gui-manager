@@ -6,6 +6,8 @@
 #include "../src/core/template_store.h"
 #include "../src/core/text_codec.h"
 #include "../src/core/tray_model.h"
+#include "../src/core/theme.h"
+#include "../src/core/ui_layout.h"
 #include "../src/core/wsl_commands.h"
 #include "../src/core/wsl_parser.h"
 
@@ -688,6 +690,12 @@ static void test_app_settings()
     CHECK_EQ(loaded.language, std::string("fr"));
     CHECK_EQ(loaded.terminal, std::string("pwsh.exe"));
     CHECK(!loaded.minimize_to_tray && loaded.autostart);
+    CHECK_EQ(def.theme, std::string("system"));
+    s.theme = "dark";
+    app::AppSettings parsed_theme = app::parse_settings(app::serialize_settings(s), def);
+    CHECK_EQ(parsed_theme.theme, std::string("dark"));
+    CHECK_EQ(app::parse_settings("theme=LIGHT\n", def).theme, std::string("light"));
+    CHECK_EQ(app::parse_settings("theme=bogus\n", def).theme, std::string("system"));
     std::error_code ec;
     fs::remove_all(tmp, ec);
 }
@@ -707,6 +715,9 @@ static void test_tray_model()
         CHECK(o.show_version);
         o = tray::parse_startup_args({"app.exe", "--help"});
         CHECK(o.show_help);
+        o = tray::parse_startup_args({"app.exe", "--quit"});
+        CHECK(o.quit && !o.tray && !o.minimized);
+        CHECK(tray::startup_usage("app.exe").find("--quit") != std::string::npos);
         o = tray::parse_startup_args({"app.exe", "--distro", "Ubuntu", "--tray"});
         CHECK_EQ(o.distro, std::string("Ubuntu"));
         CHECK(o.tray);
@@ -749,7 +760,7 @@ static void test_tray_model()
         CHECK(open_item != nullptr);
         CHECK(stop_all != nullptr && stop_all->enabled);
         CHECK(exit_item != nullptr && exit_item->enabled);
-        CHECK_EQ(sub_count, 3);
+        CHECK_EQ(sub_count, 4); // 3 distro submenus + theme submenu
         CHECK(separators >= 4);
         CHECK(menu.items.back().cmd == tray::TrayCommand::Exit);
         CHECK(first_sub != nullptr);
@@ -787,6 +798,11 @@ static void test_tray_model()
         CHECK(tray::decode_command_id(tray::kIdTemplates, &d, 3) == tray::TrayCommand::OpenTemplates);
         CHECK(tray::decode_command_id(tray::kIdSettings, &d, 3) == tray::TrayCommand::OpenSettings);
         CHECK(tray::decode_command_id(tray::kIdExit, &d, 3) == tray::TrayCommand::Exit);
+        CHECK(tray::decode_command_id(tray::kIdThemeSystem, &d, 3) == tray::TrayCommand::ThemeSystem);
+        CHECK(tray::decode_command_id(tray::kIdThemeLight, &d, 3) == tray::TrayCommand::ThemeLight);
+        CHECK(tray::decode_command_id(tray::kIdThemeDark, &d, 3) == tray::TrayCommand::ThemeDark);
+        const tray::TrayItem* theme_sub = tray::find_item(menu, tray::kIdThemeDark);
+        CHECK(theme_sub != nullptr && theme_sub->cmd == tray::TrayCommand::ThemeDark);
         CHECK(tray::decode_command_id(99999, &d, 3) == tray::TrayCommand::None);
     }
 
@@ -920,6 +936,201 @@ static void test_i18n()
     CHECK_EQ(std::string(i18n::native_name(i18n::Lang::Ko)), std::string("한국어"));
 }
 
+
+// ---------------------------------------------------------------------------
+static void test_theme()
+{
+    section("theme");
+    using wsltheme::Mode;
+    CHECK(wsltheme::parse_mode("system") == Mode::System);
+    CHECK(wsltheme::parse_mode("Light") == Mode::Light);
+    CHECK(wsltheme::parse_mode(" DARK ") == Mode::Dark);
+    CHECK(wsltheme::parse_mode("auto") == Mode::System);
+    CHECK(wsltheme::parse_mode("nope") == Mode::System);
+    CHECK(wsltheme::parse_mode("nope", Mode::Dark) == Mode::Dark);
+    CHECK_EQ(std::string(wsltheme::mode_code(Mode::System)), std::string("system"));
+    CHECK_EQ(std::string(wsltheme::mode_code(Mode::Light)), std::string("light"));
+    CHECK_EQ(std::string(wsltheme::mode_code(Mode::Dark)), std::string("dark"));
+    CHECK_EQ(std::string(wsltheme::mode_key(Mode::Dark)), std::string("theme.dark"));
+    CHECK_EQ(wsltheme::normalize_mode("bogus"), std::string("system"));
+    CHECK(!wsltheme::resolve_dark(Mode::System, false));
+    CHECK(wsltheme::resolve_dark(Mode::System, true));
+    CHECK(!wsltheme::resolve_dark(Mode::Light, true));
+    CHECK(wsltheme::resolve_dark(Mode::Dark, false));
+    CHECK(wsltheme::next_mode(Mode::System) == Mode::Light);
+    CHECK(wsltheme::next_mode(Mode::Light) == Mode::Dark);
+    CHECK(wsltheme::next_mode(Mode::Dark) == Mode::System);
+}
+
+// ---------------------------------------------------------------------------
+static void test_layout()
+{
+    section("layout");
+    using namespace uilayout;
+    CHECK_EQ(scale_px(10, 96), 10);
+    CHECK_EQ(scale_px(10, 144), 15);
+    CHECK_EQ(scale_px(10, 192), 20);
+    CHECK_EQ(scale_px(1, 144), 2);
+
+    const int dpis[] = {96, 120, 144, 192};
+    const int widths[] = {900, 1024, 1180, 1440, 1920};
+    const int heights[] = {600, 760, 900, 1080};
+    for (int dpi : dpis) {
+        for (int wl : widths) {
+            for (int hl : heights) {
+                int w = scale_px(wl, dpi);
+                int h = scale_px(hl, dpi);
+                for (int expanded = 0; expanded < 2; ++expanded) {
+                    FrameLayout f = frame_layout(w, h, dpi, expanded != 0, wl < 1040);
+                    CHECK(f.sidebar_w > 0);
+                    CHECK(f.header.x >= f.sidebar_w);
+                    CHECK(f.header.right() <= w);
+                    CHECK(f.body.x == f.header.x);
+                    CHECK(f.body.w == f.header.w);
+                    CHECK(f.body.y > f.header.y);
+                    CHECK(f.body.bottom() <= f.dock.y);
+                    CHECK(f.dock.bottom() <= h);
+                    CHECK(!f.header.intersects(f.dock));
+                    CHECK(!f.body.intersects(f.dock));
+                    CHECK(!f.header.intersects(f.body));
+                    // 8 nav items stay above the theme button.
+                    Rect last_nav = sidebar_nav_item(f.sidebar_w, h, kNavItemCount - 1, dpi);
+                    Rect theme_btn = sidebar_theme_button(f.sidebar_w, h, dpi);
+                    Rect status = sidebar_status_area(f.sidebar_w, h, dpi);
+                    CHECK(last_nav.bottom() <= theme_btn.y);
+                    CHECK(!theme_btn.intersects(status));
+                    CHECK(status.bottom() <= h);
+                    for (int i = 0; i < kNavItemCount; ++i) {
+                        Rect a = sidebar_nav_item(f.sidebar_w, h, i, dpi);
+                        CHECK(a.right() <= f.sidebar_w);
+                        if (i > 0) {
+                            Rect b = sidebar_nav_item(f.sidebar_w, h, i - 1, dpi);
+                            CHECK(!a.intersects(b));
+                            CHECK(a.y > b.y);
+                        }
+                    }
+                    // KPI cards never overlap and stay within the body width.
+                    int gap = scale_px(12, dpi);
+                    int kh = scale_px(64, dpi);
+                    std::vector<Rect> k = kpi_rects(0, 0, f.body.w, dpi, gap, kh);
+                    CHECK_EQ(std::to_string(k.size()), std::string("4"));
+                    int total_h = kpi_total_height(f.body.w, dpi, gap, kh);
+                    for (size_t i = 0; i < k.size(); ++i) {
+                        CHECK(k[i].x >= 0);
+                        CHECK(k[i].right() <= f.body.w);
+                        CHECK(k[i].bottom() <= total_h);
+                        for (size_t j = i + 1; j < k.size(); ++j) {
+                            CHECK(!k[i].intersects(k[j]));
+                        }
+                    }
+                    // Distro card action buttons are inside the card and never overlap.
+                    int cw = f.body.w;
+                    Rect card{0, 0, cw, distro_card_height(dpi)};
+                    DistroActionRects ar = distro_action_rects(card, dpi);
+                    Rect all[4] = {ar.terminal, ar.toggle, ar.folder, ar.more};
+                    for (int i = 0; i < 4; ++i) {
+                        CHECK(all[i].x >= 0);
+                        CHECK(all[i].right() <= card.right());
+                        CHECK(all[i].y >= 0);
+                        CHECK(all[i].bottom() <= card.bottom());
+                        for (int j = i + 1; j < 4; ++j) {
+                            CHECK(!all[i].intersects(all[j]));
+                        }
+                    }
+                    // Text column keeps a reasonable width at the minimum window size.
+                    CHECK(ar.terminal.x - card.x >= scale_px(150, dpi));
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+static void test_i18n_ui_refs()
+{
+    section("i18n.refs");
+    // Scan the UI sources for string literals shaped like i18n keys and verify every key exists.
+    fs::path root;
+    fs::path here = fs::path(__FILE__).parent_path();
+    std::error_code ec;
+    for (int up = 0; up < 4 && root.empty(); ++up) {
+        fs::path candidate = fs::weakly_canonical(here, ec);
+        if (fs::exists(candidate / "src" / "core" / "i18n.cpp")) {
+            root = candidate;
+        }
+        here = here / "..";
+    }
+    if (root.empty()) {
+        // Fallback: common repository-relative locations.
+        for (const char* cand : {".", "..", "../..", "wsl-gui-manager"}) {
+            if (fs::exists(fs::path(cand) / "src" / "core" / "i18n.cpp")) {
+                root = fs::path(cand);
+                break;
+            }
+        }
+    }
+    CHECK(!root.empty());
+    if (root.empty()) return;
+    std::set<std::string> skipped_suffixes = {
+        "exe", "dll", "ini", "ico", "png", "svg", "txt", "conf", "ps1", "tar", "gz", "zip", "vhd", "vhdx",
+        "wslconfig", "localhost", "manifest", "yml", "md", "json", "xml", "html", "css", "js", "log", "tmp",
+        "bak", "lnk", "bat", "cmd", "sh", "py", "cpp", "h", "rc", "res", "obj", "o", "a", "lib", "dat", "bin",
+    };
+    int checked = 0;
+    int missing = 0;
+    for (const char* rel : {"src/ui", "src/core/tray_model.cpp"}) {
+        fs::path dir = root / rel;
+        std::vector<fs::path> files;
+        if (fs::is_directory(dir, ec)) {
+            for (const auto& entry : fs::directory_iterator(dir, ec)) {
+                std::string ext = entry.path().extension().string();
+                if (ext == ".cpp" || ext == ".h") files.push_back(entry.path());
+            }
+        } else if (fs::exists(dir, ec)) {
+            files.push_back(dir);
+        }
+        for (const fs::path& file : files) {
+            if (file.filename() == "i18n.cpp") continue;
+            std::ifstream in(file, std::ios::binary);
+            std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            for (size_t i = 0; i < content.size(); ++i) {
+                if (content[i] != '"') continue;
+                if (i > 0 && (content[i - 1] == 'L' || content[i - 1] == 'u' || content[i - 1] == 'U')) continue;
+                size_t j = i + 1;
+                bool ok = true;
+                while (j < content.size() && content[j] != '"' && content[j] != '\n') {
+                    char c = content[j];
+                    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.')) {
+                        ok = false;
+                        break;
+                    }
+                    ++j;
+                }
+                if (j >= content.size() || content[j] != '"') {
+                    i = j;
+                    continue;
+                }
+                std::string lit = content.substr(i + 1, j - i - 1);
+                i = j;
+                if (!ok || lit.size() < 3 || lit.find('.') == std::string::npos) continue;
+                if (lit.back() == '.') continue;
+                if (lit[0] < 'a' || lit[0] > 'z') continue;
+                size_t dot = lit.rfind('.');
+                std::string suffix = lit.substr(dot + 1);
+                if (skipped_suffixes.count(suffix)) continue;
+                ++checked;
+                if (!i18n::has_key(lit.c_str())) {
+                    ++missing;
+                    std::cout << "  missing UI i18n key: " << lit << " (" << file.filename().string() << ")\n";
+                }
+            }
+        }
+    }
+    std::cout << "  ui key refs checked=" << checked << " missing=" << missing << "\n";
+    CHECK(checked >= 150);
+    CHECK_EQ(std::to_string(missing), std::string("0"));
+}
+
 int main()
 {
     std::cout << "WSL GUI Manager core unit tests\n";
@@ -931,6 +1142,9 @@ int main()
     test_app_settings();
     test_tray_model();
     test_i18n();
+    test_theme();
+    test_layout();
+    test_i18n_ui_refs();
 
     std::cout << "----------------------------------------\n";
     std::cout << "checks: " << g_checks << ", failures: " << g_failures << "\n";

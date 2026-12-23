@@ -119,55 +119,81 @@ void relocalize()
 
 void layout(const RECT& area)
 {
-    int total_w = area.right - area.left;
-    int left_w = total_w * 45 / 100;
-    int right_x = area.left + left_w + S(12);
-    int right_w = area.right - right_x;
-    if (right_w < S(240)) right_w = S(240);
-
-    // Left column
+    HWND host = g_app.hosts[PAGE_INSTALL];
+    int x = area.left;
     int y = area.top;
-    MoveWindow(s_labels[6], area.left, y + S(3), left_w, S(20), TRUE);
-    int row2 = y + S(24);
-    MoveWindow(s_search, area.left, row2, left_w - S(84), S(24), TRUE);
-    MoveWindow(s_refresh, area.left + left_w - S(78), row2, S(78), S(24), TRUE);
-    int list_y = row2 + S(30);
-    MoveWindow(s_list, area.left, list_y, left_w, area.bottom - list_y, TRUE);
+    int W = area.right - area.left;
+    int gap = fl::scale_px(12);
+    int pad = fl::scale_px(16);
+    int left_w = (W - gap) * 42 / 100;
+    if (left_w < fl::scale_px(200)) left_w = fl::scale_px(200);
+    int rx = x + left_w + gap;
+    int right_w = W - left_w - gap;
+    if (right_w < fl::scale_px(280)) right_w = fl::scale_px(280);
+    int avail_h = area.bottom - area.top;
+    int card_h = avail_h < fl::scale_px(358) ? fl::scale_px(358) : avail_h;
+    fl::host_decor_card(host, x, y, left_w, card_h);
+    fl::host_decor_card(host, rx, y, right_w, card_h);
 
-    // Right column form
-    int lx = right_x;
-    int cx = right_x + S(150);
-    int cw = right_w - S(150);
-    int ry = area.top;
-    int row_h = S(30);
+    // Left column: online catalog
+    MoveWindow(s_labels[6], x + pad, y + fl::scale_px(10), left_w - pad * 2, fl::scale_px(24), TRUE);
+    int row2 = y + fl::scale_px(42);
+    int refresh_w = fl::scale_px(74);
+    MoveWindow(s_search, x + pad, row2, left_w - pad * 2 - refresh_w - fl::scale_px(6), fl::scale_px(28), TRUE);
+    MoveWindow(s_refresh, x + left_w - pad - refresh_w, row2, refresh_w, fl::scale_px(28), TRUE);
+    int list_y = row2 + fl::scale_px(28) + fl::scale_px(8);
+    int list_h = y + card_h - pad - list_y;
+    if (list_h < fl::scale_px(80)) list_h = fl::scale_px(80);
+    MoveWindow(s_list, x + pad, list_y, left_w - pad * 2, list_h, TRUE);
+
+    // Right column: form
+    int lx = rx + pad;
+    int inner_w = right_w - pad * 2;
+    int label_w = fl::scale_px(118);
+    int cx = lx + label_w;
+    int cw = inner_w - label_w;
+    int ry = y + fl::scale_px(14);
+    int row_h = fl::scale_px(32);
+    int fh = fl::scale_px(28);
+    int small_btn = fl::scale_px(64);
+
     HWND fields[6] = {s_distro, s_name, s_loc, s_from, s_version, s_vhdsize};
-    for (int i = 0; i < 6; ++i) {
-        MoveWindow(s_labels[i], lx, ry + S(4), S(146), S(20), TRUE);
-        int fw = cw;
-        if (i == 2) fw = cw - S(70);
-        if (i == 3) fw = cw - S(70);
-        int fh = (i == 4) ? S(150) : S(24);
-        MoveWindow(fields[i], cx, ry, fw, fh, TRUE);
-        if (i == 2) MoveWindow(s_loc_browse, right_x + right_w - S(64), ry, S(64), S(24), TRUE);
-        if (i == 3) MoveWindow(s_from_browse, right_x + right_w - S(64), ry, S(64), S(24), TRUE);
-        ry += row_h;
-    }
-    // Checkboxes
-    int colw = right_w / 2;
-    int ch = S(24);
-    MoveWindow(s_legacy, lx, ry, right_w, ch, TRUE);
-    ry += ch + S(2);
-    MoveWindow(s_web, lx, ry, colw, ch, TRUE);
-    MoveWindow(s_nolaunch, lx + colw, ry, colw, ch, TRUE);
-    ry += ch;
-    MoveWindow(s_nodist, lx, ry, colw, ch, TRUE);
-    MoveWindow(s_wsl1, lx + colw, ry, colw, ch, TRUE);
-    ry += ch;
-    MoveWindow(s_inbox, lx, ry, colw, ch, TRUE);
-    MoveWindow(s_fixedvhd, lx + colw, ry, colw, ch, TRUE);
-    ry += ch + S(4);
-    MoveWindow(s_install, lx, ry, S(150), S(30), TRUE);
-    MoveWindow(s_hint, lx + S(160), ry + S(4), right_w - S(160), S(24), TRUE);
+    (void)fields;
+    MoveWindow(s_labels[0], lx, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
+    MoveWindow(s_distro, cx, ry, cw, fl::scale_px(200), TRUE);
+    ry += row_h;
+    MoveWindow(s_labels[1], lx, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
+    MoveWindow(s_name, cx, ry, cw, fh, TRUE);
+    ry += row_h;
+    MoveWindow(s_labels[2], lx, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
+    MoveWindow(s_loc, cx, ry, cw - small_btn - fl::scale_px(6), fh, TRUE);
+    MoveWindow(s_loc_browse, cx + cw - small_btn, ry, small_btn, fh, TRUE);
+    ry += row_h;
+    MoveWindow(s_labels[3], lx, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
+    MoveWindow(s_from, cx, ry, cw - small_btn - fl::scale_px(6), fh, TRUE);
+    MoveWindow(s_from_browse, cx + cw - small_btn, ry, small_btn, fh, TRUE);
+    ry += row_h;
+    MoveWindow(s_labels[4], lx, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
+    MoveWindow(s_version, cx, ry, fl::scale_px(96), fl::scale_px(200), TRUE);
+    MoveWindow(s_vhdsize, cx + fl::scale_px(104), ry, cw - fl::scale_px(104), fh, TRUE);
+    ry += row_h + fl::scale_px(2);
+
+    // Toggle switches
+    int th = fl::scale_px(26);
+    MoveWindow(s_legacy, lx, ry, inner_w, th, TRUE);
+    ry += fl::scale_px(28);
+    int colw = inner_w / 2;
+    MoveWindow(s_web, lx, ry, colw, th, TRUE);
+    MoveWindow(s_nolaunch, lx + colw, ry, colw, th, TRUE);
+    ry += fl::scale_px(28);
+    MoveWindow(s_nodist, lx, ry, colw, th, TRUE);
+    MoveWindow(s_wsl1, lx + colw, ry, colw, th, TRUE);
+    ry += fl::scale_px(28);
+    MoveWindow(s_inbox, lx, ry, colw, th, TRUE);
+    MoveWindow(s_fixedvhd, lx + colw, ry, colw, th, TRUE);
+    ry += fl::scale_px(32);
+    MoveWindow(s_install, lx, ry, fl::scale_px(150), fl::scale_px(34), TRUE);
+    MoveWindow(s_hint, lx + fl::scale_px(160), ry + fl::scale_px(6), inner_w - fl::scale_px(160), fl::scale_px(44), TRUE);
 }
 
 bool handle_command(HWND ctrl, int id, int code)
@@ -286,9 +312,9 @@ bool handle_notify(NMHDR* hdr, LRESULT* result)
 void install_create()
 {
     HWND parent = g_app.hwnd;
-    s_labels[6] = make_static(parent, ID_I_LBL_BASE + 6, "");
+    s_labels[6] = make_section(parent, ID_I_LBL_BASE + 6, "");
     s_search = make_edit(parent, ID_I_SEARCH);
-    s_refresh = make_button(parent, ID_I_REFRESH, "");
+    s_refresh = make_button_style(parent, ID_I_REFRESH, "", fl::BtnStyle::Secondary);
     s_list = make_list(parent, ID_I_LIST);
     for (int i = 0; i < 6; ++i) {
         s_labels[i] = make_static(parent, ID_I_LBL_BASE + i, "");
@@ -296,9 +322,9 @@ void install_create()
     s_distro = make_combo(parent, ID_I_DISTRO, true);
     s_name = make_edit(parent, ID_I_NAME);
     s_loc = make_edit(parent, ID_I_LOC);
-    s_loc_browse = make_button(parent, ID_I_LOC_BROWSE, "");
+    s_loc_browse = make_button_style(parent, ID_I_LOC_BROWSE, "", fl::BtnStyle::Secondary);
     s_from = make_edit(parent, ID_I_FROM);
-    s_from_browse = make_button(parent, ID_I_FROM_BROWSE, "");
+    s_from_browse = make_button_style(parent, ID_I_FROM_BROWSE, "", fl::BtnStyle::Secondary);
     s_version = make_combo(parent, ID_I_VERSION, false);
     s_vhdsize = make_edit(parent, ID_I_VHDSIZE);
     s_legacy = make_check(parent, ID_I_LEGACY, "");
@@ -308,8 +334,8 @@ void install_create()
     s_wsl1 = make_check(parent, ID_I_WSL1, "");
     s_inbox = make_check(parent, ID_I_INBOX, "");
     s_fixedvhd = make_check(parent, ID_I_FIXEDVHD, "");
-    s_install = make_button(parent, ID_I_INSTALL, "");
-    s_hint = make_static(parent, ID_I_HINT, "");
+    s_install = make_button_style(parent, ID_I_INSTALL, "", fl::BtnStyle::Primary);
+    s_hint = make_caption(parent, ID_I_HINT, "");
 
     g_page_hooks[PAGE_INSTALL].layout = layout;
     g_page_hooks[PAGE_INSTALL].relocalize = relocalize;

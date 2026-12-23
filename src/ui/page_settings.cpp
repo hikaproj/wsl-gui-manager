@@ -1,4 +1,4 @@
-// WSL GUI Manager - Application settings page
+// WSL GUI Manager - Application settings page (Fluent cards, theme selection)
 // Copyright (c) 2026 Hikaproj - MIT License
 #include "app.h"
 
@@ -23,10 +23,20 @@ enum {
     ID_SET_AUTOSTART_NOTE = 1716,
     ID_SET_TRAY_TITLE = 1717,
     ID_SET_ABOUT = 1718,
-    ID_SET_LBL_BASE = 1720, // 1720 language, 1721 template, 1722 install, 1723 terminal
+    ID_SET_THEME = 1719,
+    ID_SET_LBL_BASE = 1720,
+    ID_SET_THEME_LABEL = 1725,
+    ID_SET_THEME_HINT = 1726,
+    ID_SET_APPEARANCE_TITLE = 1727,
+    ID_SET_PATHS_TITLE = 1728,
 };
 
 HWND s_lang = nullptr;
+HWND s_theme = nullptr;
+HWND s_theme_label = nullptr;
+HWND s_theme_hint = nullptr;
+HWND s_appearance_title = nullptr;
+HWND s_paths_title = nullptr;
 HWND s_template_dir = nullptr;
 HWND s_template_browse = nullptr;
 HWND s_template_open = nullptr;
@@ -66,6 +76,15 @@ std::string terminal_id_from_index(int idx)
     }
 }
 
+int theme_index_from_mode(wsltheme::Mode m)
+{
+    switch (m) {
+    case wsltheme::Mode::Light: return 1;
+    case wsltheme::Mode::Dark: return 2;
+    default: return 0;
+    }
+}
+
 void populate_from_settings()
 {
     int lang_idx = 0;
@@ -73,6 +92,7 @@ void populate_from_settings()
         if (i18n::languages()[i].lang == g_app.lang) lang_idx = static_cast<int>(i);
     }
     combo_set_index(s_lang, lang_idx);
+    combo_set_index(s_theme, theme_index_from_mode(wsltheme::parse_mode(g_app.settings.theme)));
     set_text(s_template_dir, g_app.settings.template_dir);
     set_text(s_install_dir, g_app.settings.install_dir);
     combo_set_index(s_terminal, terminal_index_from_id(g_app.settings.terminal));
@@ -89,6 +109,10 @@ void relocalize()
                                  "settings.terminal"};
     for (int i = 0; i < 4; ++i) set_text(s_labels[i], trs(label_keys[i]));
     set_text(s_lang_hint, trs("settings.language_hint"));
+    set_text(s_theme_label, trs("settings.theme"));
+    set_text(s_theme_hint, trs("settings.theme_hint"));
+    set_text(s_appearance_title, trs("settings.appearance_group"));
+    set_text(s_paths_title, trs("settings.paths_group"));
     set_text(s_template_browse, trs("btn.browse"));
     set_text(s_template_open, trs("btn.open_folder"));
     set_text(s_install_browse, trs("btn.browse"));
@@ -110,6 +134,13 @@ void relocalize()
     }
     combo_set_index(s_lang, cur_lang < 0 ? 0 : cur_lang);
 
+    int cur_theme = combo_selected(s_theme);
+    combo_reset(s_theme);
+    combo_add(s_theme, trs("theme.system"));
+    combo_add(s_theme, trs("theme.light"));
+    combo_add(s_theme, trs("theme.dark"));
+    combo_set_index(s_theme, cur_theme < 0 ? 0 : cur_theme);
+
     int cur_term = combo_selected(s_terminal);
     combo_reset(s_terminal);
     combo_add(s_terminal, trs("cui.terminal.wt"));
@@ -122,53 +153,88 @@ void relocalize()
 
 void layout(const RECT& area)
 {
+    HWND host = g_app.hosts[PAGE_SETTINGS];
+    int W = area.right - area.left;
     int x = area.left;
     int y = area.top;
-    int w = area.right - area.left;
-    int row = S(30);
-    int label_w = S(180);
-    int cx = x + label_w + S(6);
+    int gap = fl::scale_px(12);
+    int pad = fl::scale_px(16);
+    int left_w = (W - gap) * 56 / 100;
+    int rx = x + left_w + gap;
+    int right_w = W - left_w - gap;
 
-    MoveWindow(s_labels[0], x, y + S(4), label_w, S(20), TRUE);
-    MoveWindow(s_lang, cx, y, S(220), S(200), TRUE);
-    MoveWindow(s_lang_hint, cx + S(230), y + S(4), w - label_w - S(236), S(20), TRUE);
-    y += row;
+    // Card 1: Appearance (language + theme)
+    int c1h = fl::scale_px(176);
+    fl::host_decor_card(host, x, y, left_w, c1h);
+    MoveWindow(s_appearance_title, x + pad, y + fl::scale_px(10), left_w - pad * 2, fl::scale_px(26), TRUE);
+    int label_w = fl::scale_px(132);
+    int field_x = x + pad + label_w;
+    int field_w = left_w - pad * 2 - label_w;
+    int combo_w = field_w < fl::scale_px(200) ? field_w : fl::scale_px(200);
+    if (combo_w < fl::scale_px(100)) combo_w = fl::scale_px(100);
+    int row_y = y + fl::scale_px(40);
+    MoveWindow(s_labels[0], x + pad, row_y + fl::scale_px(4), label_w, fl::scale_px(22), TRUE);
+    MoveWindow(s_lang, field_x, row_y, combo_w, fl::scale_px(200), TRUE);
+    MoveWindow(s_lang_hint, x + pad, row_y + fl::scale_px(32), left_w - pad * 2, fl::scale_px(18), TRUE);
+    row_y += fl::scale_px(54);
+    MoveWindow(s_theme_label, x + pad, row_y + fl::scale_px(4), label_w, fl::scale_px(22), TRUE);
+    MoveWindow(s_theme, field_x, row_y, combo_w, fl::scale_px(200), TRUE);
+    MoveWindow(s_theme_hint, x + pad, row_y + fl::scale_px(32), left_w - pad * 2, fl::scale_px(32), TRUE);
 
-    MoveWindow(s_labels[1], x, y + S(4), label_w, S(20), TRUE);
-    MoveWindow(s_template_dir, cx, y, w - label_w - S(6) - S(160), S(24), TRUE);
-    MoveWindow(s_template_browse, area.right - S(154), y, S(72), S(24), TRUE);
-    MoveWindow(s_template_open, area.right - S(76), y, S(76), S(24), TRUE);
-    y += row;
+    // Card 2: Locations
+    int c2y = y + c1h + gap;
+    int c2h = fl::scale_px(134);
+    fl::host_decor_card(host, x, c2y, left_w, c2h);
+    MoveWindow(s_paths_title, x + pad, c2y + fl::scale_px(10), left_w - pad * 2, fl::scale_px(26), TRUE);
+    int brow_w = fl::scale_px(68);
+    int open_w = fl::scale_px(92);
+    int row2 = c2y + fl::scale_px(42);
+    MoveWindow(s_labels[1], x + pad, row2 + fl::scale_px(4), label_w, fl::scale_px(22), TRUE);
+    int edit_w = field_w - brow_w - open_w - fl::scale_px(12);
+    if (edit_w < fl::scale_px(60)) edit_w = fl::scale_px(60);
+    MoveWindow(s_template_dir, field_x, row2, edit_w, fl::scale_px(30), TRUE);
+    MoveWindow(s_template_browse, field_x + edit_w + fl::scale_px(6), row2, brow_w, fl::scale_px(30), TRUE);
+    MoveWindow(s_template_open, field_x + edit_w + brow_w + fl::scale_px(12), row2, open_w, fl::scale_px(30), TRUE);
+    row2 += fl::scale_px(40);
+    MoveWindow(s_labels[2], x + pad, row2 + fl::scale_px(4), label_w, fl::scale_px(22), TRUE);
+    int edit_w2 = field_w - brow_w - fl::scale_px(6);
+    if (edit_w2 < fl::scale_px(60)) edit_w2 = fl::scale_px(60);
+    MoveWindow(s_install_dir, field_x, row2, edit_w2, fl::scale_px(30), TRUE);
+    MoveWindow(s_install_browse, field_x + edit_w2 + fl::scale_px(6), row2, brow_w, fl::scale_px(30), TRUE);
 
-    MoveWindow(s_labels[2], x, y + S(4), label_w, S(20), TRUE);
-    MoveWindow(s_install_dir, cx, y, w - label_w - S(6) - S(78), S(24), TRUE);
-    MoveWindow(s_install_browse, area.right - S(72), y, S(72), S(24), TRUE);
-    y += row;
+    // Card 3: Terminal
+    int c3y = c2y + c2h + gap;
+    int c3h = fl::scale_px(64);
+    fl::host_decor_card(host, x, c3y, left_w, c3h);
+    MoveWindow(s_labels[3], x + pad, c3y + fl::scale_px(21), label_w, fl::scale_px(22), TRUE);
+    int term_w = field_w < fl::scale_px(260) ? field_w : fl::scale_px(260);
+    MoveWindow(s_terminal, field_x, c3y + fl::scale_px(16), term_w, fl::scale_px(200), TRUE);
 
-    MoveWindow(s_labels[3], x, y + S(4), label_w, S(20), TRUE);
-    MoveWindow(s_terminal, cx, y, S(280), S(200), TRUE);
-    y += S(36);
+    // Card 4: Tray behavior (right column)
+    int c4h = fl::scale_px(234);
+    fl::host_decor_card(host, rx, y, right_w, c4h);
+    MoveWindow(s_tray_title, rx + pad, y + fl::scale_px(10), right_w - pad * 2, fl::scale_px(26), TRUE);
+    int ty = y + fl::scale_px(42);
+    int th = fl::scale_px(28);
+    MoveWindow(s_minimize, rx + pad, ty, right_w - pad * 2, th, TRUE);
+    ty += fl::scale_px(30);
+    MoveWindow(s_autostart, rx + pad, ty, right_w - pad * 2, th, TRUE);
+    ty += fl::scale_px(28);
+    MoveWindow(s_autostart_note, rx + pad + fl::scale_px(48), ty, right_w - pad * 2 - fl::scale_px(48), fl::scale_px(32), TRUE);
+    ty += fl::scale_px(34);
+    MoveWindow(s_start_min, rx + pad, ty, right_w - pad * 2, th, TRUE);
+    ty += fl::scale_px(30);
+    MoveWindow(s_notifications, rx + pad, ty, right_w - pad * 2, th, TRUE);
+    ty += fl::scale_px(30);
+    MoveWindow(s_confirm, rx + pad, ty, right_w - pad * 2, th, TRUE);
 
-    MoveWindow(s_tray_title, x, y, w, S(20), TRUE);
-    SendMessageW(s_tray_title, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontBold), TRUE);
-    y += S(24);
-    int ch = S(24);
-    MoveWindow(s_minimize, x, y, w, ch, TRUE);
-    y += ch;
-    MoveWindow(s_autostart, x, y, w, ch, TRUE);
-    y += ch;
-    MoveWindow(s_autostart_note, x + S(22), y, w - S(22), S(20), TRUE);
-    y += S(22);
-    MoveWindow(s_start_min, x, y, w, ch, TRUE);
-    y += ch;
-    MoveWindow(s_notifications, x, y, w, ch, TRUE);
-    y += ch;
-    MoveWindow(s_confirm, x, y, w, ch, TRUE);
-    y += ch + S(6);
-
-    MoveWindow(s_save, x, y, S(150), S(30), TRUE);
-    MoveWindow(s_open_folder, x + S(160), y, S(200), S(30), TRUE);
-    MoveWindow(s_about, x + S(372), y + S(6), w - S(372), S(20), TRUE);
+    // Card 5: Actions
+    int c5y = y + c4h + gap;
+    int c5h = fl::scale_px(90);
+    fl::host_decor_card(host, rx, c5y, right_w, c5h);
+    MoveWindow(s_save, rx + pad, c5y + fl::scale_px(14), fl::scale_px(150), fl::scale_px(34), TRUE);
+    MoveWindow(s_open_folder, rx + pad + fl::scale_px(160), c5y + fl::scale_px(14), fl::scale_px(190), fl::scale_px(34), TRUE);
+    MoveWindow(s_about, rx + pad, c5y + fl::scale_px(54), right_w - pad * 2, fl::scale_px(24), TRUE);
 }
 
 bool handle_command(HWND ctrl, int id, int code)
@@ -181,6 +247,16 @@ bool handle_command(HWND ctrl, int id, int code)
             g_app.settings.language = i18n::code(g_app.lang);
             save_settings_to_disk();
             relocalize_all();
+        }
+        return true;
+    }
+    if (id == ID_SET_THEME && code == CBN_SELCHANGE) {
+        int idx = combo_selected(s_theme);
+        const char* codes[3] = {"system", "light", "dark"};
+        if (idx >= 0 && idx < 3) {
+            g_app.settings.theme = codes[idx];
+            save_settings_to_disk();
+            apply_theme_setting();
         }
         return true;
     }
@@ -227,7 +303,7 @@ bool handle_command(HWND ctrl, int id, int code)
         }
         return true;
     }
-    return id >= ID_SET_LANG && id <= ID_SET_LBL_BASE + 10;
+    return id >= ID_SET_LANG && id <= ID_SET_PATHS_TITLE;
 }
 
 void on_show()
@@ -240,25 +316,30 @@ void on_show()
 void settings_create()
 {
     HWND parent = g_app.hwnd;
+    s_appearance_title = make_section(parent, ID_SET_APPEARANCE_TITLE, "");
+    s_paths_title = make_section(parent, ID_SET_PATHS_TITLE, "");
     for (int i = 0; i < 4; ++i) s_labels[i] = make_static(parent, ID_SET_LBL_BASE + i, "");
     s_lang = make_combo(parent, ID_SET_LANG, false);
-    s_lang_hint = make_static(parent, ID_SET_LANG_HINT, "");
+    s_theme_label = make_static(parent, ID_SET_THEME_LABEL, "");
+    s_theme = make_combo(parent, ID_SET_THEME, false);
+    s_lang_hint = make_caption(parent, ID_SET_LANG_HINT, "");
+    s_theme_hint = make_caption(parent, ID_SET_THEME_HINT, "");
     s_template_dir = make_edit(parent, ID_SET_TEMPLATE_DIR);
-    s_template_browse = make_button(parent, ID_SET_TEMPLATE_BROWSE, "");
-    s_template_open = make_button(parent, ID_SET_TEMPLATE_OPEN, "");
+    s_template_browse = make_button_style(parent, ID_SET_TEMPLATE_BROWSE, "", fl::BtnStyle::Secondary);
+    s_template_open = make_button_style(parent, ID_SET_TEMPLATE_OPEN, "", fl::BtnStyle::Secondary);
     s_install_dir = make_edit(parent, ID_SET_INSTALL_DIR);
-    s_install_browse = make_button(parent, ID_SET_INSTALL_BROWSE, "");
+    s_install_browse = make_button_style(parent, ID_SET_INSTALL_BROWSE, "", fl::BtnStyle::Secondary);
     s_terminal = make_combo(parent, ID_SET_TERMINAL, false);
-    s_tray_title = make_static(parent, ID_SET_TRAY_TITLE, "", true);
+    s_tray_title = make_section(parent, ID_SET_TRAY_TITLE, "");
     s_minimize = make_check(parent, ID_SET_MINIMIZE, "");
     s_autostart = make_check(parent, ID_SET_AUTOSTART, "");
-    s_autostart_note = make_static(parent, ID_SET_AUTOSTART_NOTE, "");
+    s_autostart_note = make_caption(parent, ID_SET_AUTOSTART_NOTE, "");
     s_start_min = make_check(parent, ID_SET_START_MIN, "");
     s_notifications = make_check(parent, ID_SET_NOTIFICATIONS, "");
     s_confirm = make_check(parent, ID_SET_CONFIRM, "");
-    s_save = make_button(parent, ID_SET_SAVE, "");
-    s_open_folder = make_button(parent, ID_SET_OPEN_FOLDER, "");
-    s_about = make_static(parent, ID_SET_ABOUT, "");
+    s_save = make_button_style(parent, ID_SET_SAVE, "", fl::BtnStyle::Primary);
+    s_open_folder = make_button_style(parent, ID_SET_OPEN_FOLDER, "", fl::BtnStyle::Secondary);
+    s_about = make_caption(parent, ID_SET_ABOUT, "");
 
     g_page_hooks[PAGE_SETTINGS].layout = layout;
     g_page_hooks[PAGE_SETTINGS].relocalize = relocalize;

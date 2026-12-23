@@ -124,6 +124,29 @@ TrayMenu build_menu(const std::vector<TrayDistro>& input_distros)
 
     menu.items.push_back(separator());
 
+    {
+        TrayItem theme_sub;
+        theme_sub.kind = ItemKind::Submenu;
+        theme_sub.id = kIdThemeSystem;
+        theme_sub.label_key = "tray.theme";
+        TrayItem sys;
+        sys.cmd = TrayCommand::ThemeSystem;
+        sys.id = kIdThemeSystem;
+        sys.label_key = "theme.system";
+        theme_sub.children.push_back(sys);
+        TrayItem light;
+        light.cmd = TrayCommand::ThemeLight;
+        light.id = kIdThemeLight;
+        light.label_key = "theme.light";
+        theme_sub.children.push_back(light);
+        TrayItem dark;
+        dark.cmd = TrayCommand::ThemeDark;
+        dark.id = kIdThemeDark;
+        dark.label_key = "theme.dark";
+        theme_sub.children.push_back(dark);
+        menu.items.push_back(theme_sub);
+    }
+
     TrayItem exit_item;
     exit_item.cmd = TrayCommand::Exit;
     exit_item.id = kIdExit;
@@ -155,6 +178,9 @@ TrayCommand decode_command_id(int id, std::string* distro, int distro_count)
     if (id == kIdStopAll) return TrayCommand::StopAll;
     if (id == kIdTemplates) return TrayCommand::OpenTemplates;
     if (id == kIdSettings) return TrayCommand::OpenSettings;
+    if (id == kIdThemeSystem) return TrayCommand::ThemeSystem;
+    if (id == kIdThemeLight) return TrayCommand::ThemeLight;
+    if (id == kIdThemeDark) return TrayCommand::ThemeDark;
     if (id == kIdExit) return TrayCommand::Exit;
     if (id >= kIdDistroBase && id < kIdDistroBase + distro_count * 10) {
         int offset = id - kIdDistroBase;
@@ -180,6 +206,8 @@ StartupOptions parse_startup_args(const std::vector<std::string>& argv)
             opt.show_help = true;
         } else if (a == "--version" || a == "-v") {
             opt.show_version = true;
+        } else if (a == "--quit") {
+            opt.quit = true;
         } else if (a == "--distro" && i + 1 < argv.size()) {
             opt.distro = argv[++i];
         }
@@ -189,7 +217,7 @@ StartupOptions parse_startup_args(const std::vector<std::string>& argv)
 
 std::string startup_usage(const std::string& exe_name)
 {
-    return "Usage: " + exe_name + " [--tray] [--minimized] [--distro <name>] [--version] [--help]\n";
+    return "Usage: " + exe_name + " [--tray] [--minimized] [--distro <name>] [--quit] [--version] [--help]\n";
 }
 
 std::string autostart_command_line(const std::string& exe_path)

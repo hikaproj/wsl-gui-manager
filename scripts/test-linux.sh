@@ -18,6 +18,8 @@ SOURCES=(
   "$ROOT/src/core/tray_model.cpp"
   "$ROOT/src/core/i18n.cpp"
   "$ROOT/src/core/process_runner.cpp"
+  "$ROOT/src/core/theme.cpp"
+  "$ROOT/src/core/ui_layout.cpp"
 )
 
 if [ -n "${ZIG:-}" ] && [ -x "$ZIG" ]; then

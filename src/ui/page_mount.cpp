@@ -81,41 +81,51 @@ void relocalize()
 
 void layout(const RECT& area)
 {
+    HWND host = g_app.hosts[PAGE_MOUNT];
     int x = area.left;
     int y = area.top;
-    int w = area.right - area.left;
-    int row = S(28);
-    int label_w = S(150);
-    int cx = x + label_w + S(6);
-    int cw = area.right - cx;
+    int W = area.right - area.left;
+    int pad = fl::scale_px(16);
+    int avail = area.bottom - area.top;
+    int card_h = fl::scale_px(280);
+    if (avail > card_h) card_h = avail;
+    fl::host_decor_card(host, x, y, W, card_h);
+    int inner_x = x + pad;
+    int inner_w = W - pad * 2;
+    int label_w = fl::scale_px(140);
+    int cx = inner_x + label_w + fl::scale_px(8);
+    int cw = inner_w - label_w - fl::scale_px(8);
+    int ry = y + fl::scale_px(14);
+    int fh = fl::scale_px(28);
+    int step = fl::scale_px(34);
 
-    MoveWindow(s_labels[0], x, y + S(4), label_w, S(20), TRUE);
-    MoveWindow(s_path, cx, y, cw - S(110), S(24), TRUE);
-    MoveWindow(s_browse, x + w - S(104), y, S(104), S(24), TRUE);
-    y += row + S(4);
+    MoveWindow(s_labels[0], inner_x, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
+    MoveWindow(s_path, cx, ry, cw - fl::scale_px(100), fh, TRUE);
+    MoveWindow(s_browse, inner_x + inner_w - fl::scale_px(94), ry, fl::scale_px(94), fh, TRUE);
+    ry += step;
 
-    MoveWindow(s_vhd, x, y, S(180), S(24), TRUE);
-    MoveWindow(s_bare, x + S(190), y, S(220), S(24), TRUE);
-    y += row + S(2);
+    MoveWindow(s_vhd, inner_x, ry, fl::scale_px(150), fl::scale_px(26), TRUE);
+    MoveWindow(s_bare, inner_x + fl::scale_px(170), ry, fl::scale_px(220), fl::scale_px(26), TRUE);
+    ry += step;
 
-    MoveWindow(s_labels[1], x, y + S(4), S(60), S(20), TRUE);
-    MoveWindow(s_type, x + S(62), y, S(130), S(200), TRUE);
-    MoveWindow(s_labels[3], x + S(204), y + S(4), S(120), S(20), TRUE);
-    MoveWindow(s_partition, x + S(326), y, S(70), S(24), TRUE);
-    y += row + S(2);
+    MoveWindow(s_labels[1], inner_x, ry + fl::scale_px(4), fl::scale_px(70), fl::scale_px(20), TRUE);
+    MoveWindow(s_type, inner_x + fl::scale_px(72), ry, fl::scale_px(140), fl::scale_px(200), TRUE);
+    MoveWindow(s_labels[3], inner_x + fl::scale_px(224), ry + fl::scale_px(4), fl::scale_px(120), fl::scale_px(20), TRUE);
+    MoveWindow(s_partition, inner_x + fl::scale_px(350), ry, fl::scale_px(80), fh, TRUE);
+    ry += step;
 
-    MoveWindow(s_labels[2], x, y + S(4), label_w, S(20), TRUE);
-    MoveWindow(s_options, cx, y, cw, S(24), TRUE);
-    y += row + S(2);
+    MoveWindow(s_labels[2], inner_x, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
+    MoveWindow(s_options, cx, ry, cw, fh, TRUE);
+    ry += step;
 
-    MoveWindow(s_labels[4], x, y + S(4), label_w, S(20), TRUE);
-    MoveWindow(s_name, cx, y, cw, S(24), TRUE);
-    y += row + S(8);
+    MoveWindow(s_labels[4], inner_x, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
+    MoveWindow(s_name, cx, ry, cw, fh, TRUE);
+    ry += step + fl::scale_px(4);
 
     std::vector<HWND> btns = {s_mount, s_unmount, s_unmount_all, s_listdisks};
-    y = flow_buttons(g_app.hwnd, btns, x, y, area.right, S(28), S(6), S(6));
-    y += S(10);
-    MoveWindow(s_hint, x, y, w, S(20), TRUE);
+    ry = flow_buttons(g_app.hwnd, btns, inner_x, ry, inner_x + inner_w, fl::scale_px(30), fl::scale_px(8), fl::scale_px(6));
+    ry += fl::scale_px(10);
+    MoveWindow(s_hint, inner_x, ry, inner_w, fl::scale_px(20), TRUE);
 }
 
 bool handle_command(HWND ctrl, int id, int code)
@@ -199,18 +209,18 @@ void mount_create()
     HWND parent = g_app.hwnd;
     for (int i = 0; i < 6; ++i) s_labels[i] = make_static(parent, ID_M_LBL_BASE + i, "");
     s_path = make_edit(parent, ID_M_PATH);
-    s_browse = make_button(parent, ID_M_BROWSE, "");
-    s_listdisks = make_button(parent, ID_M_LISTDISKS, "");
+    s_browse = make_button_style(parent, ID_M_BROWSE, "", fl::BtnStyle::Secondary);
+    s_listdisks = make_button_style(parent, ID_M_LISTDISKS, "", fl::BtnStyle::Secondary);
     s_vhd = make_check(parent, ID_M_VHD, "");
     s_bare = make_check(parent, ID_M_BARE, "");
     s_type = make_combo(parent, ID_M_TYPE, true);
     s_options = make_edit(parent, ID_M_OPTIONS);
     s_partition = make_edit(parent, ID_M_PARTITION);
     s_name = make_edit(parent, ID_M_NAME);
-    s_mount = make_button(parent, ID_M_MOUNT, "");
-    s_unmount = make_button(parent, ID_M_UNMOUNT, "");
-    s_unmount_all = make_button(parent, ID_M_UNMOUNT_ALL, "");
-    s_hint = make_static(parent, ID_M_LBL_BASE + 9, "");
+    s_mount = make_button_style(parent, ID_M_MOUNT, "", fl::BtnStyle::Primary);
+    s_unmount = make_button_style(parent, ID_M_UNMOUNT, "", fl::BtnStyle::Secondary);
+    s_unmount_all = make_button_style(parent, ID_M_UNMOUNT_ALL, "", fl::BtnStyle::Secondary);
+    s_hint = make_caption(parent, ID_M_LBL_BASE + 9, "");
 
     g_page_hooks[PAGE_MOUNT].layout = layout;
     g_page_hooks[PAGE_MOUNT].relocalize = relocalize;

@@ -3,9 +3,17 @@
 A lightweight native Windows desktop app for managing WSL2. Built with C++17 and the Win32 API only (no Electron, WebView2, Qt or .NET).
 
 - Publisher: Hikaproj
-- Version: 1.0.0
+- Version: 1.1.0
 - License: MIT License
 - Languages: Japanese, English, Simplified Chinese, Traditional Chinese, Korean, Spanish, French, German
+
+## What's new in v1.1.0
+- Fluent Design UI overhaul: sidebar with vector icons, page header, rounded cards, KPI cards and rich distribution card rows, animated toggle switches and custom Fluent buttons.
+- Light / dark theme that follows Windows automatically or can be set to System / Light / Dark in Settings, the sidebar theme button and the tray menu; DWM dark title bar, Windows 11 rounded corners and Mica request, system accent color.
+- Collapsible dock-style command preview and log panel with progress bar and colored exit-code pill; slim scrollbars for long pages.
+- Installer detects fresh install / update (vX.Y.Z -> v1.1.0) / reinstall (repair), stops a running instance safely (`--quit` -> `taskkill /T` -> `/F`), keeps settings and templates; uninstaller offers optional removal of settings and logs (default: keep).
+- MSIX packaging assets and scripts (`packaging/msix`, `scripts/build-msix.ps1`, `scripts/check-msix-assets.py`); unsigned .msix packages must be signed (self-signed + trusted, or Store) before install.
+- New `--quit` CLI option. Settings now live in `%APPDATA%\WSL-GUI-Manager\settings.ini` (the v1.0.0 file is imported automatically on first launch).
 
 ## Features
 

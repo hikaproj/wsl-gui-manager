@@ -24,8 +24,11 @@ CORE_SOURCES=(
   "$ROOT/src/core/tray_model.cpp"
   "$ROOT/src/core/i18n.cpp"
   "$ROOT/src/core/process_runner.cpp"
+  "$ROOT/src/core/theme.cpp"
+  "$ROOT/src/core/ui_layout.cpp"
 )
 UI_SOURCES=(
+  "$ROOT/src/ui/fluent.cpp"
   "$ROOT/src/ui/ui_util.cpp"
   "$ROOT/src/ui/main.cpp"
   "$ROOT/src/ui/dialogs.cpp"
@@ -60,6 +63,6 @@ done
 echo "== Linking"
 "$CXX_BIN" -municode -mwindows -static -static-libgcc -static-libstdc++ \
   "${OBJS[@]}" "$OUT/obj/app_res.o" -o "$OUT/WSL-GUI-Manager.exe" \
-  -lcomctl32 -lshell32 -lshlwapi -ladvapi32 -lole32 -loleaut32 -luuid -lcomdlg32 -lgdi32 -luser32
+  -lcomctl32 -lshell32 -lshlwapi -ladvapi32 -lole32 -loleaut32 -luuid -lcomdlg32 -lgdi32 -luser32 -lgdiplus -ldwmapi -luxtheme
 "$PREFIX"strip "$OUT/WSL-GUI-Manager.exe" 2>/dev/null || true
 ls -la "$OUT/WSL-GUI-Manager.exe"

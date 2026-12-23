@@ -3,9 +3,17 @@
 Leichte native Windows-Desktopanwendung zur Verwaltung von WSL2. Nur C++17 und Win32-API (kein Electron, WebView2, Qt oder .NET).
 
 - Herausgeber: Hikaproj
-- Version: 1.0.0
+- Version: 1.1.0
 - Lizenz: MIT License
 - Sprachen: 日本語 / English / 简体中文 / 繁體中文 / 한국어 / Español / Français / Deutsch
+
+## Neu in v1.1.0
+- Vollständig neues Fluent-Design: Seitenleiste mit Vektor-Icons, Seitenkopf, abgerundete Karten, KPI-Karten und Distributionskarten, animierte Schalter und eigene Fluent-Schaltflächen.
+- Helles / dunkles Design folgt Windows automatisch oder manuell (System / Hell / Dunkel) in Einstellungen, Seitenleisten-Schaltfläche und Infobereichsmenü; dunkle DWM-Titelleiste, abgerundete Ecken und Mica-Anfrage unter Windows 11, Systemakzentfarbe.
+- Einklappbares Dock für Befehlsvorschau und Protokoll (Fortschrittsbalken, farbige Exit-Code-Pille), schmale Bildlaufleisten.
+- Der Installer erkennt Neuinstallation / Update (vX.Y.Z -> v1.1.0) / Neuinstallation (Reparatur), beendet eine laufende Instanz sicher (`--quit` -> `taskkill /T` -> `/F`) und behält Einstellungen und Vorlagen; der Deinstaller kann Einstellungen und Protokolle optional löschen (Standard: behalten).
+- MSIX-Paketressourcen und Skripte; unsignierte .msix müssen vor der Installation signiert werden (selbstsigniert und vertrauenswürdig oder Store).
+- Neue Option `--quit`. Einstellungen liegen nun in `%APPDATA%\WSL-GUI-Manager\settings.ini` (die v1.0.0-Datei wird beim ersten Start automatisch übernommen).
 
 ## Funktionen
 

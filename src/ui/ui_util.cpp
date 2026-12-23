@@ -7,6 +7,52 @@
 #include <commdlg.h>
 
 int g_building_page = -1;
+HWND g_build_parent = nullptr;
+
+static HWND factory_parent(HWND given)
+{
+    return g_build_parent ? g_build_parent : given;
+}
+
+static LRESULT CALLBACK edit_subclass_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR)
+{
+    switch (msg) {
+    case WM_NCPAINT: {
+        LRESULT r = DefSubclassProc(h, msg, wp, lp);
+        HDC dc = GetWindowDC(h);
+        if (dc) {
+            RECT rc;
+            GetWindowRect(h, &rc);
+            OffsetRect(&rc, -rc.left, -rc.top);
+            const fl::Palette& p = fl::palette();
+            COLORREF c = (GetFocus() == h) ? p.accent : p.borderStrong;
+            HBRUSH br = CreateSolidBrush(c);
+            RECT top{0, 0, rc.right, 1};
+            RECT bottom{0, rc.bottom - 1, rc.right, rc.bottom};
+            RECT left{0, 0, 1, rc.bottom};
+            RECT right{rc.right - 1, 0, rc.right, rc.bottom};
+            FillRect(dc, &top, br);
+            FillRect(dc, &bottom, br);
+            FillRect(dc, &left, br);
+            FillRect(dc, &right, br);
+            DeleteObject(br);
+            ReleaseDC(h, dc);
+        }
+        return r;
+    }
+    case WM_SETFOCUS:
+    case WM_KILLFOCUS:
+        DefSubclassProc(h, msg, wp, lp);
+        RedrawWindow(h, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE);
+        return 0;
+    case WM_NCDESTROY:
+        RemoveWindowSubclass(h, edit_subclass_proc, 1);
+        break;
+    default:
+        break;
+    }
+    return DefSubclassProc(h, msg, wp, lp);
+}
 
 std::wstring widen(const std::string& s)
 {
@@ -30,6 +76,7 @@ std::string narrow(const std::wstring& w)
 
 std::wstring get_window_text_w(HWND h)
 {
+    if (!h) return std::wstring();
     int len = GetWindowTextLengthW(h);
     if (len <= 0) return std::wstring();
     std::wstring buf(static_cast<size_t>(len) + 1, L'\0');
@@ -66,45 +113,96 @@ static HWND register_created(HWND h)
     return h;
 }
 
+static void apply_factory_font(HWND h, int kind)
+{
+    if (!h) return;
+    fl::set_font_kind(h, kind);
+}
+
 HWND make_static(HWND parent, int id, const std::string& text, bool bold)
 {
-    HWND h = CreateWindowExW(0, L"STATIC", widen(text).c_str(), WS_CHILD | WS_VISIBLE | SS_LEFT,
-                             0, 0, 10, 10, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_app.inst, nullptr);
-    if (bold && h) {
-        SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontBold), TRUE);
+    HWND h = CreateWindowExW(0, L"STATIC", widen(text).c_str(), WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX,
+                             0, 0, 10, 10, factory_parent(parent), reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                             g_app.inst, nullptr);
+    apply_factory_font(h, bold ? fl::FK_BODY_BOLD : fl::FK_BODY);
+    return register_created(h);
+}
+
+HWND make_section(HWND parent, int id, const std::string& text)
+{
+    HWND h = CreateWindowExW(0, L"STATIC", widen(text).c_str(), WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX,
+                             0, 0, 10, 10, factory_parent(parent), reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                             g_app.inst, nullptr);
+    apply_factory_font(h, fl::FK_SECTION);
+    return register_created(h);
+}
+
+HWND make_caption(HWND parent, int id, const std::string& text)
+{
+    HWND h = CreateWindowExW(0, L"STATIC", widen(text).c_str(), WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX,
+                             0, 0, 10, 10, factory_parent(parent), reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                             g_app.inst, nullptr);
+    fl::set_font_kind(h, fl::FK_CAPTION);
+    fl::set_muted(h, true);
+    return register_created(h);
+}
+
+HWND make_heading(HWND parent, int id, const std::string& text)
+{
+    HWND h = CreateWindowExW(0, L"STATIC", widen(text).c_str(), WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX,
+                             0, 0, 10, 10, factory_parent(parent), reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                             g_app.inst, nullptr);
+    apply_factory_font(h, fl::FK_HEADING);
+    return register_created(h);
+}
+
+HWND make_button_style(HWND parent, int id, const std::string& text, fl::BtnStyle style)
+{
+    HWND h = CreateWindowExW(0, fl::kButtonClass, widen(text).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                             0, 0, 10, 10, factory_parent(parent), reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                             g_app.inst, nullptr);
+    if (h) {
+        fl::set_button_style(h, style);
+        fl::set_font_kind(h, fl::FK_BODY);
     }
     return register_created(h);
 }
 
 HWND make_button(HWND parent, int id, const std::string& text, int style)
 {
-    HWND h = CreateWindowExW(0, L"BUTTON", widen(text).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | style,
-                             0, 0, 10, 10, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_app.inst, nullptr);
-    return register_created(h);
+    (void)style;
+    return make_button_style(parent, id, text, fl::BtnStyle::Secondary);
 }
 
 HWND make_check(HWND parent, int id, const std::string& text)
 {
-    HWND h = CreateWindowExW(0, L"BUTTON", widen(text).c_str(),
-                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-                             0, 0, 10, 10, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_app.inst, nullptr);
+    HWND h = CreateWindowExW(0, fl::kToggleClass, widen(text).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                             0, 0, 10, 10, factory_parent(parent), reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                             g_app.inst, nullptr);
+    if (h) fl::set_font_kind(h, fl::FK_BODY);
     return register_created(h);
 }
 
 HWND make_edit(HWND parent, int id, const std::string& text, bool multiline, bool readonly, bool mono)
 {
-    DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL;
+    DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | WS_BORDER;
     if (multiline) {
-        style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL;
+        style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_BORDER;
     }
     if (readonly) {
         style |= ES_READONLY;
     }
-    HWND h = CreateWindowExW(0, L"EDIT", widen(text).c_str(), style, 0, 0, 10, 10, parent,
+    HWND h = CreateWindowExW(0, L"EDIT", widen(text).c_str(), style, 0, 0, 10, 10, factory_parent(parent),
                              reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_app.inst, nullptr);
-    if (h && mono) {
-        SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontMono), TRUE);
-        SetPropW(h, L"wslgm_mono", reinterpret_cast<HANDLE>(1));
+    if (h) {
+        if (mono) SetPropW(h, L"wslgm_mono", reinterpret_cast<HANDLE>(1));
+        fl::set_font_kind(h, mono ? fl::FK_MONO : fl::FK_BODY);
+        if (!multiline) {
+            SendMessageW(h, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(7), S(7)));
+        } else {
+            SendMessageW(h, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(8), S(8)));
+        }
+        SetWindowSubclass(h, edit_subclass_proc, 1, 0);
     }
     return register_created(h);
 }
@@ -115,18 +213,21 @@ HWND make_combo(HWND parent, int id, bool editable)
     if (editable) {
         style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWN | CBS_AUTOHSCROLL;
     }
-    HWND h = CreateWindowExW(0, L"COMBOBOX", L"", style, 0, 0, 10, 200, parent,
+    HWND h = CreateWindowExW(0, L"COMBOBOX", L"", style, 0, 0, 10, 200, factory_parent(parent),
                              reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_app.inst, nullptr);
+    if (h) fl::set_font_kind(h, fl::FK_BODY);
     return register_created(h);
 }
 
 HWND make_list(HWND parent, int id)
 {
-    HWND h = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
+    HWND h = CreateWindowExW(0, WC_LISTVIEWW, L"",
                              WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL,
-                             0, 0, 10, 10, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_app.inst, nullptr);
+                             0, 0, 10, 10, factory_parent(parent), reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                             g_app.inst, nullptr);
     if (h) {
         ListView_SetExtendedListViewStyle(h, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_INFOTIP);
+        fl::set_font_kind(h, fl::FK_BODY);
     }
     return register_created(h);
 }
@@ -397,9 +498,9 @@ int flow_buttons(HWND parent, const std::vector<HWND>& buttons, int x, int y, in
     for (HWND b : buttons) {
         if (!b) continue;
         std::wstring label = get_window_text_w(b);
-        int text_w = measure_text_width(parent, narrow(label), g_app.font);
-        int bw = text_w + S(24);
-        if (bw < S(76)) bw = S(76);
+        int text_w = measure_text_width(parent, narrow(label), fl::fonts().bodyBold);
+        int bw = text_w + S(32);
+        if (bw < S(80)) bw = S(80);
         if (any_in_row && cx + bw > max_x) {
             cx = x;
             cy += row_h + gap_y;
@@ -413,7 +514,7 @@ int flow_buttons(HWND parent, const std::vector<HWND>& buttons, int x, int y, in
 }
 
 // ---------------------------------------------------------------------------
-// Modal input prompt
+// Modal input prompt (Fluent styled)
 namespace {
 
 struct PromptState {
@@ -421,7 +522,6 @@ struct PromptState {
     std::string value;
     bool accepted = false;
     bool done = false;
-    HFONT font = nullptr;
     HWND edit = nullptr;
     HWND ok = nullptr;
     HWND cancel = nullptr;
@@ -436,33 +536,51 @@ LRESULT CALLBACK prompt_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         CREATESTRUCTW* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
         st = reinterpret_cast<PromptState*>(cs->lpCreateParams);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
+        fl::apply_window_chrome(hwnd);
         RECT rc{};
         GetClientRect(hwnd, &rc);
-        int pad = S(14);
-        st->label_w = CreateWindowExW(0, L"STATIC", widen(st->label).c_str(), WS_CHILD | WS_VISIBLE,
+        int pad = S(18);
+        st->label_w = CreateWindowExW(0, L"STATIC", widen(st->label).c_str(), WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX,
                                       pad, pad, rc.right - pad * 2, S(40), hwnd, nullptr, g_app.inst, nullptr);
-        st->edit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", widen(st->value).c_str(),
-                                   WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
-                                   pad, pad + S(34), rc.right - pad * 2, S(26), hwnd,
+        st->edit = CreateWindowExW(0, L"EDIT", widen(st->value).c_str(),
+                                   WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | WS_BORDER,
+                                   pad, pad + S(34), rc.right - pad * 2, S(30), hwnd,
                                    reinterpret_cast<HMENU>(101), g_app.inst, nullptr);
-        int bw = S(84);
-        int by = rc.bottom - pad - S(28);
-        st->ok = CreateWindowExW(0, L"BUTTON", widen(i18n::tr(g_app.lang, "btn.ok")).c_str(),
-                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-                                 rc.right - pad - bw * 2 - S(8), by, bw, S(28), hwnd,
+        SendMessageW(st->edit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(8), S(8)));
+        SetWindowSubclass(st->edit, edit_subclass_proc, 1, 0);
+        int bw = S(88);
+        int bh = S(32);
+        int by = rc.bottom - pad - bh;
+        st->ok = CreateWindowExW(0, fl::kButtonClass, widen(i18n::tr(g_app.lang, "btn.ok")).c_str(),
+                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                                 rc.right - pad - bw * 2 - S(8), by, bw, bh, hwnd,
                                  reinterpret_cast<HMENU>(IDOK), g_app.inst, nullptr);
-        st->cancel = CreateWindowExW(0, L"BUTTON", widen(i18n::tr(g_app.lang, "btn.cancel")).c_str(),
-                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-                                     rc.right - pad - bw, by, bw, S(28), hwnd,
+        st->cancel = CreateWindowExW(0, fl::kButtonClass, widen(i18n::tr(g_app.lang, "btn.cancel")).c_str(),
+                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                                     rc.right - pad - bw, by, bw, bh, hwnd,
                                      reinterpret_cast<HMENU>(IDCANCEL), g_app.inst, nullptr);
-        HFONT f = g_app.font;
-        for (HWND c : {st->label_w, st->edit, st->ok, st->cancel}) {
-            if (c && f) SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(f), TRUE);
-        }
+        if (st->ok) fl::set_button_style(st->ok, fl::BtnStyle::Primary);
+        fl::set_font_kind(st->label_w, fl::FK_BODY);
+        fl::set_font_kind(st->edit, fl::FK_BODY);
+        fl::set_font_kind(st->ok, fl::FK_BODY);
+        fl::set_font_kind(st->cancel, fl::FK_BODY);
         SetFocus(st->edit);
         SendMessageW(st->edit, EM_SETSEL, 0, -1);
         return 0;
     }
+    case WM_NCDESTROY:
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        break;
+    case WM_ERASEBKGND: {
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        FillRect(reinterpret_cast<HDC>(wp), &rc, fl::window_brush());
+        return 1;
+    }
+    case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLOREDIT:
+    case WM_CTLCOLORBTN:
+        return reinterpret_cast<LRESULT>(fl::ctl_color(reinterpret_cast<HDC>(wp), reinterpret_cast<HWND>(lp), msg));
     case WM_COMMAND: {
         int id = LOWORD(wp);
         if (id == IDOK && st) {
@@ -506,6 +624,8 @@ LRESULT CALLBACK prompt_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         }
         DestroyWindow(hwnd);
         return 0;
+    default:
+        break;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
@@ -523,7 +643,7 @@ bool prompt_input(HWND parent, const std::string& title, const std::string& labe
         wc.lpfnWndProc = prompt_proc;
         wc.hInstance = g_app.inst;
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+        wc.hbrBackground = nullptr;
         wc.lpszClassName = cls;
         RegisterClassExW(&wc);
         registered = true;
@@ -531,8 +651,8 @@ bool prompt_input(HWND parent, const std::string& title, const std::string& labe
     PromptState st;
     st.label = label;
     st.value = *value;
-    int wpx = S(430);
-    int hpx = S(168);
+    int wpx = S(460);
+    int hpx = S(184);
     RECT prc{};
     if (parent) GetWindowRect(parent, &prc);
     int x = parent ? prc.left + ((prc.right - prc.left) - wpx) / 2 : CW_USEDEFAULT;

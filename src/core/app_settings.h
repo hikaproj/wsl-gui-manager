@@ -16,6 +16,7 @@ struct AppSettings {
     bool start_minimized = false;          // start hidden in the tray
     bool show_tray_notifications = true;   // show the minimize balloon once per session
     bool confirm_destructive = true;       // ask before unregister/delete
+    std::string theme = "system";          // system, light, dark
 };
 
 AppSettings default_settings(const std::string& user_home);

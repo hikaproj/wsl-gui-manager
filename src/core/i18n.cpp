@@ -1238,7 +1238,7 @@ static const Row kRows[] = {
      "Impossible d'enregistrer les paramètres",
      "Einstellungen konnten nicht gespeichert werden"},
     {"settings.terminal.console", "標準コンソール (wsl.exe)", "Standard console (wsl.exe)", "标准控制台 (wsl.exe)", "標準主控台 (wsl.exe)", "표준 콘솔 (wsl.exe)", "Consola estándar (wsl.exe)", "Console standard (wsl.exe)", "Standardkonsole (wsl.exe)"},
-    {"settings.about", "WSL GUI Manager v1.0.0 - MIT License - Hikaproj", "WSL GUI Manager v1.0.0 - MIT License - Hikaproj", "WSL GUI Manager v1.0.0 - MIT License - Hikaproj", "WSL GUI Manager v1.0.0 - MIT License - Hikaproj", "WSL GUI Manager v1.0.0 - MIT License - Hikaproj", "WSL GUI Manager v1.0.0 - MIT License - Hikaproj", "WSL GUI Manager v1.0.0 - MIT License - Hikaproj", "WSL GUI Manager v1.0.0 - MIT License - Hikaproj"},
+    {"settings.about", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj"},
 
     // Tray
     {"tray.open", "ウィンドウを開く", "Open window", "打开窗口", "開啟視窗", "창 열기", "Abrir ventana", "Ouvrir la fenêtre", "Fenster öffnen"},
@@ -1282,7 +1282,38 @@ static const Row kRows[] = {
      "Discos virtuales (*.vhdx;*.vhd)|*.vhdx;*.vhd|Todos los archivos (*.*)|*.*",
      "Disques virtuels (*.vhdx;*.vhd)|*.vhdx;*.vhd|Tous les fichiers (*.*)|*.*",
      "Virtuelle Datenträger (*.vhdx;*.vhd)|*.vhdx;*.vhd|Alle Dateien (*.*)|*.*"},
-    // ROW_MARKER
+    // v1.1.0 Fluent UI additions
+    {"theme.system", "システムに従う", "Follow system", "跟随系统", "跟隨系統", "시스템 설정 따르기", "Seguir el sistema", "Suivre le système", "System folgen"},
+    {"theme.light", "ライト", "Light", "浅色", "淺色", "라이트", "Claro", "Clair", "Hell"},
+    {"theme.dark", "ダーク", "Dark", "深色", "深色", "다크", "Oscuro", "Sombre", "Dunkel"},
+    {"tray.theme", "テーマ", "Theme", "主题", "主題", "테마", "Tema", "Thème", "Design"},
+    {"settings.theme", "テーマ", "Theme", "主题", "主題", "테마", "Tema", "Thème", "Design"},
+    {"settings.appearance_group", "外観", "Appearance", "外观", "外觀", "모양", "Apariencia", "Apparence", "Darstellung"},
+    {"settings.paths_group", "保存先", "Locations", "保存位置", "儲存位置", "저장 위치", "Ubicaciones", "Emplacements", "Speicherorte"},
+    {"settings.theme_hint", "システムに従うと Windows のライト/ダーク設定に自動で追従します", "Follows the Windows light/dark setting automatically when set to Follow system", "选择“跟随系统”时自动跟随 Windows 的浅色/深色设置", "選擇「跟隨系統」時自動跟隨 Windows 的淺色/深色設定", "'시스템 설정 따르기'를 선택하면 Windows의 라이트/다크 설정을 자동으로 따릅니다", "Con «Seguir el sistema» se ajusta automáticamente al modo claro/oscuro de Windows", "« Suivre le système » s'adapte automatiquement au mode clair/sombre de Windows", "Mit \"System folgen\" wird der Windows-Hell/Dunkel-Modus automatisch übernommen"},
+    {"page.dash.sub", "ディストリビューションの状態を一目で確認し、起動・停止・管理できます", "View and manage your distributions at a glance", "一目了然地查看和管理发行版", "一目瞭然地檢視與管理發行版", "배포판 상태를 한눈에 보고 관리하세요", "Consulte y administre sus distribuciones de un vistazo", "Consultez et gérez vos distributions en un coup d'œil", "Verwalten Sie Ihre Distributionen auf einen Blick"},
+    {"page.install.sub", "オンライン一覧やファイルから新しいディストリビューションを作成", "Create a new distribution from the online catalog or a file", "从在线列表或文件创建新发行版", "從線上清單或檔案建立新發行版", "온라인 목록이나 파일에서 새 배포판을 만드세요", "Cree una nueva distribución desde el catálogo en línea o un archivo", "Créez une distribution depuis le catalogue en ligne ou un fichier", "Erstellen Sie eine neue Distribution aus dem Online-Katalog oder einer Datei"},
+    {"page.transfer.sub", "エクスポート・インポート・移動・ディスク管理", "Export, import, move and manage disks", "导出、导入、移动和磁盘管理", "匯出、匯入、移動與磁碟管理", "내보내기, 가져오기, 이동 및 디스크 관리", "Exportar, importar, mover y administrar discos", "Exporter, importer, déplacer et gérer les disques", "Exportieren, importieren, verschieben und Datenträger verwalten"},
+    {"page.templates.sub", "再利用できるテンプレートを一括管理", "Manage reusable templates in one place", "集中管理可复用的模板", "集中管理可重複使用的範本", "재사용 가능한 템플릿을 한곳에서 관리", "Administre plantillas reutilizables en un solo lugar", "Gérez vos modèles réutilisables au même endroit", "Wiederverwendbare Vorlagen zentral verwalten"},
+    {"page.mount.sub", "ディスクと VHD を WSL2 にマウント", "Mount disks and VHDs into WSL2", "将磁盘和 VHD 挂载到 WSL2", "將磁碟與 VHD 掛載到 WSL2", "디스크와 VHD를 WSL2에 탑재", "Monte discos y VHD en WSL2", "Montez des disques et des VHD dans WSL2", "Datenträger und VHDs in WSL2 einbinden"},
+    {"page.config.sub", ".wslconfig と wsl.conf を安全に編集", "Safely edit .wslconfig and wsl.conf", "安全编辑 .wslconfig 和 wsl.conf", "安全編輯 .wslconfig 與 wsl.conf", ".wslconfig와 wsl.conf를 안전하게 편집", "Edite .wslconfig y wsl.conf de forma segura", "Modifiez .wslconfig et wsl.conf en toute sécurité", ".wslconfig und wsl.conf sicher bearbeiten"},
+    {"page.system.sub", "メンテナンス、更新、カスタムコマンド実行", "Maintenance, updates and custom commands", "维护、更新与自定义命令", "維護、更新與自訂命令", "유지 관리, 업데이트 및 사용자 명령", "Mantenimiento, actualizaciones y comandos personalizados", "Maintenance, mises à jour et commandes personnalisées", "Wartung, Updates und benutzerdefinierte Befehle"},
+    {"page.settings.sub", "言語、テーマ、保存先、トレイ動作を設定", "Configure language, theme, locations and tray behavior", "设置语言、主题、保存位置和托盘行为", "設定語言、主題、儲存位置與系統匣行為", "언어, 테마, 저장 위치, 트레이 동작을 설정", "Configure idioma, tema, ubicaciones y comportamiento de la bandeja", "Configurez langue, thème, emplacements et comportement de la zone de notification", "Sprache, Design, Speicherorte und Infobereich-Verhalten festlegen"},
+    {"dash.kpi.total", "登録済み", "Registered", "已注册", "已註冊", "등록됨", "Registradas", "Enregistrées", "Registriert"},
+    {"dash.kpi.running", "稼働中", "Running", "运行中", "執行中", "실행 중", "En ejecución", "En cours", "Laufend"},
+    {"dash.kpi.stopped", "停止中", "Stopped", "已停止", "已停止", "중지됨", "Detenidas", "Arrêtées", "Gestoppt"},
+    {"dash.kpi.default_version", "既定 WSL バージョン", "Default WSL version", "默认 WSL 版本", "預設 WSL 版本", "기본 WSL 버전", "Versión WSL predeterminada", "Version WSL par défaut", "Standard-WSL-Version"},
+    {"dash.new", "新規作成", "New", "新建", "新建", "새로 만들기", "Nueva", "Nouvelle", "Neu"},
+    {"dash.action.terminal", "ターミナル", "Terminal", "终端", "終端", "터미널", "Terminal", "Terminal", "Terminal"},
+    {"dash.action.folder", "フォルダ", "Folder", "文件夹", "資料夾", "폴더", "Carpeta", "Dossier", "Ordner"},
+    {"dash.default_badge", "既定", "Default", "默认", "預設", "기본", "Predeterminada", "Par défaut", "Standard"},
+    {"dock.expand", "展開", "Expand", "展开", "展開", "펼치기", "Expandir", "Développer", "Erweitern"},
+    {"dock.collapse", "折りたたむ", "Collapse", "折叠", "摺疊", "접기", "Contraer", "Réduire", "Einklappen"},
+    {"status.running_short", "実行中", "Running", "运行中", "執行中", "실행 중", "Ejecutando", "En cours", "Läuft"},
+    {"status.exit_code", "終了コード {0}", "Exit code {0}", "退出代码 {0}", "結束代碼 {0}", "종료 코드 {0}", "Código de salida {0}", "Code de sortie {0}", "Exit-Code {0}"},
+    {"side.running", "稼働中 {0} / {1}", "Running {0} / {1}", "运行中 {0} / {1}", "執行中 {0} / {1}", "실행 중 {0} / {1}", "En ejecución {0} / {1}", "En cours {0} / {1}", "Laufend {0} / {1}"},
+    {"sys.quick_title", "クイック操作", "Quick actions", "快速操作", "快速操作", "빠른 작업", "Acciones rápidas", "Actions rapides", "Schnellaktionen"},
+    {"theme.menu_tip", "テーマを切り替え", "Switch theme", "切换主题", "切換主題", "테마 전환", "Cambiar tema", "Changer de thème", "Design wechseln"},
 };
 
 static const size_t kRowCount = sizeof(kRows) / sizeof(kRows[0]);

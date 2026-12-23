@@ -1,6 +1,9 @@
-// WSL GUI Manager - Win32 application entry point, frame window, tray and async runner
+// WSL GUI Manager - Fluent frame window, sidebar, dock, tray and async runner
 // Copyright (c) 2026 Hikaproj - MIT License
 #include "app.h"
+#include "fluent.h"
+
+#include <windowsx.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -11,24 +14,34 @@ PageHooks g_page_hooks[PAGE_COUNT];
 
 namespace {
 
-constexpr int IDC_TAB_BASE = 900; // 900..907 reserved for the eight tab buttons
-constexpr int IDC_PREVIEW_LABEL = 920;
 constexpr int IDC_PREVIEW = 921;
 constexpr int IDC_COPY = 922;
-constexpr int IDC_LOG_LABEL = 923;
+constexpr int IDC_CLEAR = 923;
 constexpr int IDC_LOG = 924;
-constexpr int IDC_STATUS = 925;
-constexpr int IDC_SIDEBAR_TITLE = 926;
-constexpr int IDC_SIDEBAR_SUB = 927;
+constexpr int IDC_COLLAPSE = 927;
 
 const char* kTabKeys[PAGE_COUNT] = {
     "tab.dashboard", "tab.install", "tab.transfer", "tab.templates",
     "tab.mount", "tab.config", "tab.system", "tab.settings",
 };
 
+const char* kPageSubKeys[PAGE_COUNT] = {
+    "page.dash.sub", "page.install.sub", "page.transfer.sub", "page.templates.sub",
+    "page.mount.sub", "page.config.sub", "page.system.sub", "page.settings.sub",
+};
+
+const fl::Icon kNavIcons[PAGE_COUNT] = {
+    fl::ICON_DASHBOARD, fl::ICON_INSTALL, fl::ICON_TRANSFER, fl::ICON_TEMPLATES,
+    fl::ICON_MOUNT, fl::ICON_CONFIG, fl::ICON_SYSTEM, fl::ICON_SETTINGS,
+};
+
 void show_main_window_impl(bool activate);
 void hide_to_tray_impl();
 void relocalize_all_impl();
+void layout_frame();
+void layout_current_page_impl();
+void apply_theme_setting_impl();
+void set_dock_expanded_impl(bool expanded);
 
 struct AsyncTask {
     std::string command_line;
@@ -54,35 +67,13 @@ void really_exit()
     }
 }
 
-HFONT create_font(const wchar_t* face, int pt, int weight)
+void sync_app_fonts()
 {
-    LOGFONTW lf{};
-    lf.lfHeight = -MulDiv(pt, g_app.dpi, 72);
-    lf.lfWeight = weight;
-    lf.lfCharSet = DEFAULT_CHARSET;
-    lf.lfQuality = CLEARTYPE_QUALITY;
-    wcsncpy(lf.lfFaceName, face, LF_FACESIZE - 1);
-    return CreateFontIndirectW(&lf);
-}
-
-void update_tab_fonts()
-{
-    for (int i = 0; i < PAGE_COUNT; ++i) {
-        HWND b = g_app.tabButtons[i];
-        if (b) {
-            SendMessageW(b, WM_SETFONT, reinterpret_cast<WPARAM>(i == g_app.currentPage ? g_app.fontBold : g_app.font), TRUE);
-        }
-    }
-}
-
-BOOL CALLBACK enum_font_proc(HWND child, LPARAM)
-{
-    if (GetPropW(child, L"wslgm_mono")) {
-        SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontMono), TRUE);
-    } else {
-        SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.font), TRUE);
-    }
-    return TRUE;
+    const fl::FontSet& fs = fl::fonts();
+    g_app.font = fs.body;
+    g_app.fontBold = fs.bodyBold;
+    g_app.fontTitle = fs.title;
+    g_app.fontMono = fs.mono;
 }
 
 bool launch_process_w(const std::wstring& command_line, DWORD create_flags)
@@ -262,6 +253,13 @@ void append_menu_items(HMENU menu, const std::vector<tray::TrayItem>& items)
             UINT flags = MF_STRING;
             if (!it.enabled) flags |= MF_GRAYED;
             if (it.running) flags |= MF_CHECKED;
+            if (it.cmd == tray::TrayCommand::ThemeSystem) {
+                if (fl::theme_mode() == wsltheme::Mode::System) flags |= MF_CHECKED;
+            } else if (it.cmd == tray::TrayCommand::ThemeLight) {
+                if (fl::theme_mode() == wsltheme::Mode::Light) flags |= MF_CHECKED;
+            } else if (it.cmd == tray::TrayCommand::ThemeDark) {
+                if (fl::theme_mode() == wsltheme::Mode::Dark) flags |= MF_CHECKED;
+            }
             AppendMenuW(menu, flags, static_cast<UINT_PTR>(it.id), label.c_str());
         }
     }
@@ -295,6 +293,16 @@ void show_tray_menu()
     PostMessageW(g_app.hwnd, WM_NULL, 0, 0);
     DestroyMenu(menu);
     g_app.trayMenuOpen = false;
+}
+
+void apply_theme_from_menu(const char* mode_code)
+{
+    g_app.settings.theme = mode_code;
+    save_settings_to_disk();
+    apply_theme_setting_impl();
+    if (g_app.currentPage == PAGE_SETTINGS && g_page_hooks[PAGE_SETTINGS].on_show) {
+        g_page_hooks[PAGE_SETTINGS].on_show();
+    }
 }
 
 void handle_tray_command_id(int id)
@@ -334,6 +342,15 @@ void handle_tray_command_id(int id)
         show_main_window_impl(true);
         switch_page(PAGE_SETTINGS);
         break;
+    case tray::TrayCommand::ThemeSystem:
+        apply_theme_from_menu("system");
+        break;
+    case tray::TrayCommand::ThemeLight:
+        apply_theme_from_menu("light");
+        break;
+    case tray::TrayCommand::ThemeDark:
+        apply_theme_from_menu("dark");
+        break;
     case tray::TrayCommand::Exit:
         really_exit();
         break;
@@ -343,7 +360,58 @@ void handle_tray_command_id(int id)
 }
 
 // ---------------------------------------------------------------------------
-// Frame layout and window lifecycle
+// Frame creation, layout and painting
+
+void create_hosts(HWND hwnd)
+{
+    for (int i = 0; i < PAGE_COUNT; ++i) {
+        g_app.hosts[i] = CreateWindowExW(0, fl::kHostClass, L"", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 10, 10, hwnd,
+                                         reinterpret_cast<HMENU>(static_cast<INT_PTR>(3000 + i)), g_app.inst, nullptr);
+    }
+}
+
+void create_frame_controls(HWND hwnd)
+{
+    g_app.previewEdit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_READONLY | ES_AUTOHSCROLL | WS_BORDER,
+                                        0, 0, 10, 10, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_PREVIEW)),
+                                        g_app.inst, nullptr);
+    if (g_app.previewEdit) {
+        SetPropW(g_app.previewEdit, L"fl_preview", reinterpret_cast<HANDLE>(1));
+        SetPropW(g_app.previewEdit, L"wslgm_mono", reinterpret_cast<HANDLE>(1));
+        fl::set_font_kind(g_app.previewEdit, fl::FK_MONO);
+        SendMessageW(g_app.previewEdit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN,
+                     MAKELPARAM(fl::scale_px(8), fl::scale_px(8)));
+    }
+    g_app.logEdit = CreateWindowExW(0, L"EDIT", L"",
+                                    WS_CHILD | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_BORDER | ES_NOHIDESEL,
+                                    0, 0, 10, 10, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_LOG)),
+                                    g_app.inst, nullptr);
+    if (g_app.logEdit) {
+        SetPropW(g_app.logEdit, L"fl_log", reinterpret_cast<HANDLE>(1));
+        SetPropW(g_app.logEdit, L"wslgm_mono", reinterpret_cast<HANDLE>(1));
+        fl::set_font_kind(g_app.logEdit, fl::FK_MONO_SMALL);
+        SendMessageW(g_app.logEdit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN,
+                     MAKELPARAM(fl::scale_px(8), fl::scale_px(8)));
+    }
+    g_app.copyBtn = make_button_style(hwnd, IDC_COPY, trs("btn.copy"), fl::BtnStyle::Subtle);
+    if (g_app.copyBtn) fl::set_button_icon(g_app.copyBtn, fl::ICON_COPY);
+    g_app.clearBtn = make_button_style(hwnd, IDC_CLEAR, trs("btn.clear"), fl::BtnStyle::Subtle);
+    if (g_app.clearBtn) fl::set_button_icon(g_app.clearBtn, fl::ICON_CLEAR);
+    g_app.collapseBtn = make_button_style(hwnd, IDC_COLLAPSE, trs("dock.expand"), fl::BtnStyle::Subtle);
+    if (g_app.collapseBtn) fl::set_button_icon(g_app.collapseBtn, fl::ICON_CHEVRON_DOWN);
+}
+
+int header_button_width(HWND btn)
+{
+    std::wstring text = get_window_text_w(btn);
+    HDC dc = GetDC(g_app.hwnd);
+    int tw = fl::text_width(dc, text, fl::fonts().bodyBold);
+    ReleaseDC(g_app.hwnd, dc);
+    // Extra room for the optional leading icon (16 px + 6 px gap) and 13 px side padding.
+    int w = tw + fl::scale_px(48);
+    int minw = fl::scale_px(78);
+    return w < minw ? minw : w;
+}
 
 void layout_frame()
 {
@@ -352,35 +420,295 @@ void layout_frame()
     GetClientRect(g_app.hwnd, &rc);
     int W = rc.right;
     int H = rc.bottom;
-    int sidebarW = (W < S(980)) ? S(164) : S(190);
-    int pad = S(8);
-    int logH = S(148);
+    int dpi = g_app.dpi;
 
-    MoveWindow(g_app.sidebarTitle, S(14), S(14), sidebarW - S(24), S(24), TRUE);
-    MoveWindow(g_app.sidebarSubtitle, S(14), S(36), sidebarW - S(24), S(34), TRUE);
-    int ty = S(72);
-    int bh = S(32);
+    uilayout::FrameLayout f = uilayout::frame_layout(W, H, dpi, g_app.dockExpanded, W < fl::scale_px(1040));
+    g_app.sidebarRect = {0, 0, f.sidebar_w, H};
+    g_app.headerRect = {f.header.x, f.header.y, f.header.right(), f.header.bottom()};
+    g_app.bodyRect = {f.body.x, f.body.y, f.body.right(), f.body.bottom()};
+    g_app.dockRect = {f.dock.x, f.dock.y, f.dock.right(), f.dock.bottom()};
+    g_app.contentRect = g_app.bodyRect;
+
     for (int i = 0; i < PAGE_COUNT; ++i) {
-        MoveWindow(g_app.tabButtons[i], S(8), ty, sidebarW - S(16), bh, TRUE);
-        ty += bh + S(4);
+        if (g_app.hosts[i]) {
+            MoveWindow(g_app.hosts[i], f.body.x, f.body.y, f.body.w, f.body.h, TRUE);
+        }
     }
-    MoveWindow(g_app.statusLabel, S(10), H - S(44), sidebarW - S(20), S(40), TRUE);
 
-    int lx = sidebarW + pad;
-    int lw = W - lx - pad;
-    int ly = H - logH;
-    MoveWindow(g_app.previewLabel, lx, ly + S(1), S(240), S(18), TRUE);
-    MoveWindow(g_app.copyBtn, W - pad - S(128), ly, S(128), S(24), TRUE);
-    MoveWindow(g_app.previewEdit, lx, ly + S(24), lw - S(136), S(24), TRUE);
-    MoveWindow(g_app.logLabel, lx, ly + S(52), S(240), S(18), TRUE);
-    MoveWindow(g_app.logEdit, lx, ly + S(70), lw, logH - S(74), TRUE);
+    // Header action buttons (right aligned, creation order left to right)
+    int btn_h = fl::scale_px(32);
+    int gap = fl::scale_px(8);
+    for (int p = 0; p < PAGE_COUNT; ++p) {
+        std::vector<HWND>& btns = g_app.headerControls[p];
+        if (btns.empty()) continue;
+        bool visible = (p == g_app.currentPage);
+        std::vector<int> widths(btns.size(), 0);
+        int total = 0;
+        for (size_t i = 0; i < btns.size(); ++i) {
+            widths[i] = header_button_width(btns[i]);
+            total += widths[i] + (i > 0 ? gap : 0);
+        }
+        if (visible) g_app.headerButtonsWidth = total;
+        int x = f.header.right() - total;
+        int y = f.header.y + (f.header.h - btn_h) / 2;
+        for (size_t i = 0; i < btns.size(); ++i) {
+            if (btns[i]) {
+                MoveWindow(btns[i], x, y, widths[i], btn_h, TRUE);
+                ShowWindow(btns[i], visible ? SW_SHOW : SW_HIDE);
+            }
+            x += widths[i] + gap;
+        }
+        if (!visible) {
+            // keep measuring only for the active page
+        }
+    }
 
-    g_app.contentRect.left = sidebarW + pad;
-    g_app.contentRect.top = S(8);
-    g_app.contentRect.right = W - pad;
-    g_app.contentRect.bottom = H - logH - S(6);
-    if (g_app.contentRect.right < g_app.contentRect.left + S(100)) g_app.contentRect.right = g_app.contentRect.left + S(100);
-    if (g_app.contentRect.bottom < g_app.contentRect.top + S(100)) g_app.contentRect.bottom = g_app.contentRect.top + S(100);
+    // Dock controls
+    int pad = fl::scale_px(16);
+    int row_h = fl::scale_px(30);
+    int dx = f.dock.x + pad;
+    int dright = f.dock.right() - pad;
+    int dy = f.dock.y + fl::scale_px(11);
+
+    HDC dc = GetDC(g_app.hwnd);
+    int label_w = fl::text_width(dc, widen(trs("lbl.command_preview")), fl::fonts().caption) + fl::scale_px(10);
+    int pill_w = fl::scale_px(118);
+    int copy_w = fl::text_width(dc, widen(trs("btn.copy")), fl::fonts().body) + fl::scale_px(42);
+    if (copy_w < fl::scale_px(76)) copy_w = fl::scale_px(76);
+    const char* collapse_key = g_app.dockExpanded ? "dock.collapse" : "dock.expand";
+    int collapse_w = fl::text_width(dc, widen(trs(collapse_key)), fl::fonts().body) + fl::scale_px(44);
+    if (collapse_w < fl::scale_px(88)) collapse_w = fl::scale_px(88);
+    int clear_w = fl::text_width(dc, widen(trs("btn.clear")), fl::fonts().body) + fl::scale_px(42);
+    if (clear_w < fl::scale_px(76)) clear_w = fl::scale_px(76);
+    ReleaseDC(g_app.hwnd, dc);
+
+    int preview_x = dx + label_w + fl::scale_px(4);
+    int preview_w = dright - preview_x - pill_w - copy_w - collapse_w - fl::scale_px(8) * 3 - fl::scale_px(2);
+    if (preview_w < fl::scale_px(80)) preview_w = fl::scale_px(80);
+    g_app.previewLabelRect = {dx, dy, dx + label_w, dy + row_h};
+    if (g_app.previewEdit) MoveWindow(g_app.previewEdit, preview_x, dy, preview_w, row_h, TRUE);
+    g_app.pillRect = {preview_x + preview_w + fl::scale_px(8), dy, pill_w, row_h};
+    if (g_app.copyBtn) MoveWindow(g_app.copyBtn, g_app.pillRect.right + fl::scale_px(8), dy, copy_w, row_h, TRUE);
+    if (g_app.collapseBtn) {
+        MoveWindow(g_app.collapseBtn, dright - collapse_w, dy, collapse_w, row_h, TRUE);
+    }
+
+    int log_label_y = dy + row_h + fl::scale_px(8);
+    g_app.logLabelRect = {dx, log_label_y, dx + fl::scale_px(200), log_label_y + fl::scale_px(24)};
+    if (g_app.clearBtn) {
+        MoveWindow(g_app.clearBtn, dright - clear_w, log_label_y - fl::scale_px(2), clear_w, fl::scale_px(28), TRUE);
+        ShowWindow(g_app.clearBtn, g_app.dockExpanded ? SW_SHOW : SW_HIDE);
+    }
+    if (g_app.logEdit) {
+        int log_y = log_label_y + fl::scale_px(28);
+        int log_h = f.dock.bottom() - fl::scale_px(10) - log_y;
+        if (log_h < fl::scale_px(20)) log_h = fl::scale_px(20);
+        MoveWindow(g_app.logEdit, dx, log_y, f.dock.w - pad * 2, log_h, TRUE);
+        ShowWindow(g_app.logEdit, g_app.dockExpanded ? SW_SHOW : SW_HIDE);
+    }
+}
+
+std::string side_theme_text()
+{
+    wsltheme::Mode m = fl::theme_mode();
+    return trs("settings.theme") + ": " + trs(wsltheme::mode_key(m));
+}
+
+void paint_frame(HDC dc)
+{
+    RECT rc{};
+    GetClientRect(g_app.hwnd, &rc);
+    int W = rc.right;
+    int H = rc.bottom;
+    if (W <= 0 || H <= 0) return;
+    HDC mem = CreateCompatibleDC(dc);
+    HBITMAP bmp = CreateCompatibleBitmap(dc, W, H);
+    HGDIOBJ oldbmp = SelectObject(mem, bmp);
+    const fl::Palette& p = fl::palette();
+    const fl::FontSet& fs = fl::fonts();
+    int sidebar_w = g_app.sidebarRect.right;
+    int icon_sz = fl::scale_px(30);
+    float isz = static_cast<float>(fl::scale_px(18));
+
+    {
+        Gdiplus::Graphics g(mem);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        g.Clear(fl::col(p.window));
+
+        // Sidebar
+        fl::fill_rect(g, 0, 0, static_cast<float>(sidebar_w), static_cast<float>(H), fl::col(p.sidebar));
+        fl::fill_rect(g, static_cast<float>(sidebar_w - 1), 0, 1.0f, static_cast<float>(H), fl::col(p.sidebarBorder));
+
+        // App header block in sidebar
+        uilayout::Rect app_area = uilayout::sidebar_app_area(sidebar_w, g_app.dpi);
+        int title_x = app_area.x + icon_sz + fl::scale_px(10);
+        Gdiplus::RectF title_rect(static_cast<float>(title_x), static_cast<float>(app_area.y - fl::scale_px(1)),
+                                  static_cast<float>(sidebar_w - title_x - fl::scale_px(8)), static_cast<float>(fl::scale_px(24)));
+        fl::text(g, mem, widen(trs("app.title")), title_rect, fs.title, fl::col(p.text), fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+        Gdiplus::RectF ver_rect(static_cast<float>(title_x), static_cast<float>(app_area.y + fl::scale_px(21)),
+                                static_cast<float>(sidebar_w - title_x - fl::scale_px(8)), static_cast<float>(fl::scale_px(18)));
+        std::wstring ver = L"v" + std::wstring(WSLGM_VERSION);
+        fl::text(g, mem, ver, ver_rect, fs.caption, fl::col(p.textMuted), fl::TF_LEFT | fl::TF_VCENTER);
+
+        // Nav items
+        for (int i = 0; i < PAGE_COUNT; ++i) {
+            uilayout::Rect r = uilayout::sidebar_nav_item(sidebar_w, H, i, g_app.dpi);
+            bool active = (i == g_app.currentPage);
+            bool hover = (i == g_app.hoverNav);
+            Gdiplus::RectF rf(static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w), static_cast<float>(r.h));
+            if (active) {
+                fl::fill_round(g, rf.X, rf.Y, rf.Width, rf.Height, static_cast<float>(fl::scale_px(6)), fl::col(p.accentSoft));
+                fl::fill_round(g, rf.X, rf.Y + static_cast<float>(fl::scale_px(9)), static_cast<float>(fl::scale_px(3)),
+                               rf.Height - static_cast<float>(fl::scale_px(18)), 1.5f, fl::col(p.accent));
+            } else if (hover) {
+                COLORREF hb = fl::is_dark() ? fl::blend(p.sidebar, RGB(255, 255, 255), 7) : fl::blend(p.sidebar, RGB(0, 0, 0), 5);
+                fl::fill_round(g, rf.X, rf.Y, rf.Width, rf.Height, static_cast<float>(fl::scale_px(6)), fl::col(hb));
+            }
+            fl::draw_icon(g, kNavIcons[i], rf.X + static_cast<float>(fl::scale_px(13)), rf.Y + (rf.Height - isz) / 2.0f, isz,
+                          fl::col(active ? p.accent : p.textSecondary), 1.7f);
+            Gdiplus::RectF tr(rf.X + static_cast<float>(fl::scale_px(42)), rf.Y,
+                              rf.Width - static_cast<float>(fl::scale_px(48)), rf.Height);
+            fl::text(g, mem, widen(trs(kTabKeys[i])), tr, active ? fs.bodyBold : fs.body,
+                     fl::col(active ? p.text : p.textSecondary), fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+        }
+
+        // Theme switch button in sidebar
+        uilayout::Rect tb = uilayout::sidebar_theme_button(sidebar_w, H, g_app.dpi);
+        Gdiplus::RectF tbf(static_cast<float>(tb.x), static_cast<float>(tb.y), static_cast<float>(tb.w), static_cast<float>(tb.h));
+        if (g_app.hoverTheme) {
+            COLORREF hb = fl::is_dark() ? fl::blend(p.sidebar, RGB(255, 255, 255), 7) : fl::blend(p.sidebar, RGB(0, 0, 0), 5);
+            fl::fill_round(g, tbf.X, tbf.Y, tbf.Width, tbf.Height, static_cast<float>(fl::scale_px(6)), fl::col(hb));
+        }
+        fl::draw_icon(g, fl::ICON_THEME, tbf.X + static_cast<float>(fl::scale_px(10)), tbf.Y + (tbf.Height - isz) / 2.0f, isz,
+                      fl::col(p.textSecondary), 1.6f);
+        Gdiplus::RectF tbr(tbf.X + static_cast<float>(fl::scale_px(36)), tbf.Y,
+                           tbf.Width - static_cast<float>(fl::scale_px(40)), tbf.Height);
+        fl::text(g, mem, widen(side_theme_text()), tbr, fs.caption, fl::col(p.textSecondary),
+                 fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+
+        // Running status + status message in sidebar bottom
+        uilayout::Rect sa = uilayout::sidebar_status_area(sidebar_w, H, g_app.dpi);
+        int total = static_cast<int>(g_app.distros.size());
+        int running = 0;
+        for (const wsl::Distro& d : g_app.distros) {
+            if (d.running) ++running;
+        }
+        float dot = static_cast<float>(fl::scale_px(8));
+        Gdiplus::SolidBrush dot_brush(fl::col(running > 0 ? p.success : p.textMuted));
+        g.FillEllipse(&dot_brush, static_cast<float>(sa.x), static_cast<float>(sa.y + fl::scale_px(4)), dot, dot);
+        Gdiplus::RectF sr(static_cast<float>(sa.x + fl::scale_px(14)), static_cast<float>(sa.y),
+                          static_cast<float>(sa.w - fl::scale_px(14)), static_cast<float>(fl::scale_px(20)));
+        fl::text(g, mem, widen(trf("side.running", {std::to_string(running), std::to_string(total)})), sr, fs.caption,
+                 fl::col(p.textSecondary), fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+        if (!g_app.statusText.empty()) {
+            Gdiplus::RectF msgr(static_cast<float>(sa.x), static_cast<float>(sa.y + fl::scale_px(22)),
+                                static_cast<float>(sa.w), static_cast<float>(sa.h - fl::scale_px(22)));
+            fl::text(g, mem, widen(g_app.statusText), msgr, fs.caption, fl::col(p.textMuted),
+                     fl::TF_LEFT | fl::TF_WRAP | fl::TF_ELLIPSIS);
+        }
+
+        // Page header (title + subtitle)
+        int text_w = g_app.headerRect.right - g_app.headerRect.left - g_app.headerButtonsWidth - fl::scale_px(16);
+        if (text_w < fl::scale_px(120)) text_w = fl::scale_px(120);
+        Gdiplus::RectF ht(static_cast<float>(g_app.headerRect.left), static_cast<float>(g_app.headerRect.top - fl::scale_px(2)),
+                          static_cast<float>(text_w), static_cast<float>(fl::scale_px(32)));
+        fl::text(g, mem, widen(trs(kTabKeys[g_app.currentPage])), ht, fs.heading, fl::col(p.text),
+                 fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+        Gdiplus::RectF hs(static_cast<float>(g_app.headerRect.left), static_cast<float>(g_app.headerRect.top + fl::scale_px(30)),
+                          static_cast<float>(text_w), static_cast<float>(fl::scale_px(22)));
+        fl::text(g, mem, widen(trs(kPageSubKeys[g_app.currentPage])), hs, fs.caption, fl::col(p.textMuted),
+                 fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+
+        // Dock panel
+        Gdiplus::RectF dr(static_cast<float>(g_app.dockRect.left), static_cast<float>(g_app.dockRect.top),
+                          static_cast<float>(g_app.dockRect.right - g_app.dockRect.left),
+                          static_cast<float>(g_app.dockRect.bottom - g_app.dockRect.top));
+        fl::fill_round(g, dr.X + 0.5f, dr.Y + 0.5f, dr.Width - 1.0f, dr.Height - 1.0f, static_cast<float>(fl::scale_px(8)),
+                       fl::col(p.surface));
+        fl::stroke_round(g, dr.X + 0.5f, dr.Y + 0.5f, dr.Width - 1.0f, dr.Height - 1.0f, static_cast<float>(fl::scale_px(8)),
+                         fl::col(p.border), 1.0f);
+
+        fl::text(g, mem, widen(trs("lbl.command_preview")),
+                 Gdiplus::RectF(static_cast<float>(g_app.previewLabelRect.left), static_cast<float>(g_app.previewLabelRect.top),
+                                static_cast<float>(g_app.previewLabelRect.right - g_app.previewLabelRect.left),
+                                static_cast<float>(g_app.previewLabelRect.bottom - g_app.previewLabelRect.top)),
+                 fs.caption, fl::col(p.textSecondary), fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+
+        // Status / exit-code pill
+        COLORREF pill_bg = p.pillNeutralBg;
+        COLORREF pill_fg = p.pillNeutralText;
+        std::string pill_text = trs("status.ready");
+        if (g_app.runningTasks > 0) {
+            pill_bg = p.pillAccentBg;
+            pill_fg = fl::is_dark() ? p.accent : p.accent;
+            pill_text = trs("status.running_short");
+        } else if (g_app.haveLastExit) {
+            pill_bg = g_app.lastTaskOk ? p.pillSuccessBg : p.pillDangerBg;
+            pill_fg = g_app.lastTaskOk ? p.pillSuccessText : p.pillDangerText;
+            pill_text = trf("status.exit_code", {std::to_string(g_app.lastExitCode)});
+        }
+        Gdiplus::RectF pf(static_cast<float>(g_app.pillRect.left), static_cast<float>(g_app.pillRect.top + fl::scale_px(3)),
+                          static_cast<float>(g_app.pillRect.right - g_app.pillRect.left),
+                          static_cast<float>(g_app.pillRect.bottom - g_app.pillRect.top - fl::scale_px(6)));
+        fl::fill_round(g, pf.X, pf.Y, pf.Width, pf.Height, pf.Height / 2.0f, fl::col(pill_bg));
+        fl::text(g, mem, widen(pill_text), pf, fs.caption, fl::col(pill_fg),
+                 fl::TF_CENTER | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+
+        if (g_app.dockExpanded) {
+            fl::text(g, mem, widen(trs("lbl.output_log")),
+                     Gdiplus::RectF(static_cast<float>(g_app.logLabelRect.left),
+                                    static_cast<float>(g_app.logLabelRect.top),
+                                    static_cast<float>(g_app.logLabelRect.right - g_app.logLabelRect.left),
+                                    static_cast<float>(g_app.logLabelRect.bottom - g_app.logLabelRect.top)),
+                     fs.caption, fl::col(p.textSecondary), fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+            // Indeterminate progress bar at the bottom edge while a command runs
+            if (g_app.runningTasks > 0) {
+                float bar_left = dr.X + static_cast<float>(fl::scale_px(12));
+                float bar_right = dr.X + dr.Width - static_cast<float>(fl::scale_px(12));
+                float avail = bar_right - bar_left;
+                float bar_w = avail * 0.28f;
+                float phase = static_cast<float>(GetTickCount() % 1400) / 1400.0f;
+                float bx = bar_left + phase * (avail + bar_w) - bar_w;
+                float clip_l = bx < bar_left ? bar_left : bx;
+                float clip_r = bx + bar_w > bar_right ? bar_right : bx + bar_w;
+                if (clip_r > clip_l) {
+                    fl::fill_round(g, clip_l, dr.Y + dr.Height - static_cast<float>(fl::scale_px(7)), clip_r - clip_l,
+                                   static_cast<float>(fl::scale_px(3)), 1.5f, fl::col(p.accent));
+                }
+            }
+        }
+    }
+
+    // App icon (drawn after GDI+ so DrawIconEx works on the same memory DC)
+    if (g_app.iconAppLarge) {
+        uilayout::Rect app_area = uilayout::sidebar_app_area(sidebar_w, g_app.dpi);
+        DrawIconEx(mem, app_area.x, app_area.y + fl::scale_px(2), g_app.iconAppLarge, icon_sz, icon_sz, 0, nullptr, DI_NORMAL);
+    }
+
+    BitBlt(dc, 0, 0, W, H, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, oldbmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+}
+
+void layout_current_page_impl()
+{
+    if (!g_app.hwnd) return;
+    int page = g_app.currentPage;
+    HWND host = g_app.hosts[page];
+    if (!host || !g_page_hooks[page].layout) return;
+    RECT rc{};
+    GetClientRect(host, &rc);
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        int scroll = fl::host_scroll_y(host);
+        fl::host_decor_reset(host);
+        RECT area{0, -scroll, rc.right, rc.bottom};
+        g_page_hooks[page].layout(area);
+        int before = scroll;
+        fl::host_update_metrics(host);
+        if (fl::host_scroll_y(host) == before) break;
+    }
+    InvalidateRect(host, nullptr, FALSE);
 }
 
 void show_main_window_impl(bool activate)
@@ -397,9 +725,7 @@ void show_main_window_impl(bool activate)
         SetForegroundWindow(g_app.hwnd);
     }
     layout_frame();
-    if (g_page_hooks[g_app.currentPage].layout) {
-        g_page_hooks[g_app.currentPage].layout(g_app.contentRect);
-    }
+    layout_current_page_impl();
 }
 
 void hide_to_tray_impl()
@@ -415,49 +741,46 @@ void hide_to_tray_impl()
 void relocalize_all_impl()
 {
     if (!g_app.hwnd) return;
-    set_text(g_app.sidebarTitle, i18n::tr(g_app.lang, "app.title"));
-    set_text(g_app.sidebarSubtitle, trs("app.subtitle"));
     for (int i = 0; i < PAGE_COUNT; ++i) {
-        set_text(g_app.tabButtons[i], trs(kTabKeys[i]));
         if (g_page_hooks[i].relocalize) g_page_hooks[i].relocalize();
     }
-    set_text(g_app.previewLabel, trs("lbl.command_preview"));
-    set_text(g_app.logLabel, trs("lbl.output_log"));
-    set_text(g_app.copyBtn, trs("btn.copy_command"));
+    if (g_app.copyBtn) SetWindowTextW(g_app.copyBtn, widen(trs("btn.copy")).c_str());
+    if (g_app.clearBtn) SetWindowTextW(g_app.clearBtn, widen(trs("btn.clear")).c_str());
+    if (g_app.collapseBtn) {
+        SetWindowTextW(g_app.collapseBtn, widen(trs(g_app.dockExpanded ? "dock.collapse" : "dock.expand")).c_str());
+        fl::set_button_icon(g_app.collapseBtn, g_app.dockExpanded ? fl::ICON_CHEVRON_UP : fl::ICON_CHEVRON_DOWN);
+    }
     SetWindowTextW(g_app.hwnd, widen(trs("app.title")).c_str());
     update_tray_icon_and_tip();
-    update_tab_fonts();
     layout_frame();
-    if (g_page_hooks[g_app.currentPage].layout) {
-        g_page_hooks[g_app.currentPage].layout(g_app.contentRect);
-    }
+    layout_current_page_impl();
+    InvalidateRect(g_app.hwnd, nullptr, FALSE);
 }
 
-void create_frame_controls(HWND hwnd)
+void apply_theme_setting_impl()
 {
-    g_app.sidebarTitle = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd,
-                                         reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SIDEBAR_TITLE)), g_app.inst, nullptr);
-    g_app.sidebarSubtitle = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0, 10, 10, hwnd,
-                                            reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SIDEBAR_SUB)), g_app.inst, nullptr);
+    wsltheme::Mode mode = wsltheme::parse_mode(g_app.settings.theme);
+    fl::set_theme_mode(mode);
+    fl::apply_window_chrome(g_app.hwnd);
+    fl::apply_theme_recursive(g_app.hwnd);
     for (int i = 0; i < PAGE_COUNT; ++i) {
-        g_app.tabButtons[i] = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 10, 10,
-                                              hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_TAB_BASE + i)), g_app.inst, nullptr);
+        if (g_app.hosts[i]) InvalidateRect(g_app.hosts[i], nullptr, TRUE);
     }
-    g_app.previewLabel = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd,
-                                         reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_PREVIEW_LABEL)), g_app.inst, nullptr);
-    g_app.previewEdit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_READONLY | ES_AUTOHSCROLL, 0, 0, 10, 10, hwnd,
-                                        reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_PREVIEW)), g_app.inst, nullptr);
-    SetPropW(g_app.previewEdit, L"wslgm_mono", reinterpret_cast<HANDLE>(1));
-    g_app.copyBtn = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 10, 10, hwnd,
-                                    reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_COPY)), g_app.inst, nullptr);
-    g_app.logLabel = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd,
-                                     reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_LOG_LABEL)), g_app.inst, nullptr);
-    g_app.logEdit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
-                                    WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | ES_NOHIDESEL,
-                                    0, 0, 10, 10, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_LOG)), g_app.inst, nullptr);
-    SetPropW(g_app.logEdit, L"wslgm_mono", reinterpret_cast<HANDLE>(1));
-    g_app.statusLabel = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0, 10, 10, hwnd,
-                                        reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_STATUS)), g_app.inst, nullptr);
+    layout_current_page_impl();
+    InvalidateRect(g_app.hwnd, nullptr, TRUE);
+}
+
+void set_dock_expanded_impl(bool expanded)
+{
+    if (g_app.dockExpanded == expanded) return;
+    g_app.dockExpanded = expanded;
+    if (g_app.collapseBtn) {
+        SetWindowTextW(g_app.collapseBtn, widen(trs(expanded ? "dock.collapse" : "dock.expand")).c_str());
+        fl::set_button_icon(g_app.collapseBtn, expanded ? fl::ICON_CHEVRON_UP : fl::ICON_CHEVRON_DOWN);
+    }
+    layout_frame();
+    layout_current_page_impl();
+    InvalidateRect(g_app.hwnd, nullptr, FALSE);
 }
 
 void on_task_completed(CompletedTask* ct)
@@ -483,11 +806,67 @@ void on_task_completed(CompletedTask* ct)
     } else if (!r.started || r.timed_out || r.exit_code != 0) {
         set_status(trf("status.failed", {std::to_string(r.exit_code)}));
     }
+    if (g_app.runningTasks > 0) --g_app.runningTasks;
+    g_app.haveLastExit = true;
+    g_app.lastTaskOk = r.started && !r.timed_out && r.exit_code == 0;
+    g_app.lastExitCode = r.started ? r.exit_code : -1;
+    if (g_app.runningTasks == 0 && g_app.progressTimer) {
+        KillTimer(g_app.hwnd, 2);
+        g_app.progressTimer = 0;
+    }
     if (task->on_done) {
         task->on_done(r);
     }
     delete task;
     delete ct;
+    if (g_app.hwnd) InvalidateRect(g_app.hwnd, nullptr, FALSE);
+}
+
+bool handle_listview_customdraw(NMHDR* hdr, LRESULT* out)
+{
+    if (!hdr || hdr->code != NM_CUSTOMDRAW) return false;
+    wchar_t cls[32] = {0};
+    GetClassNameW(hdr->hwndFrom, cls, 31);
+    if (lstrcmpiW(cls, WC_LISTVIEWW) != 0) return false;
+    NMLVCUSTOMDRAW* cd = reinterpret_cast<NMLVCUSTOMDRAW*>(hdr);
+    if (cd->nmcd.dwDrawStage == CDDS_PREPAINT) {
+        if (out) *out = CDRF_NOTIFYITEMDRAW;
+        return true;
+    }
+    if (cd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
+        const fl::Palette& p = fl::palette();
+        bool sel = (cd->nmcd.uItemState & CDIS_SELECTED) != 0;
+        cd->clrText = p.text;
+        cd->clrTextBk = sel ? p.selectedBg : p.surface;
+        if (out) *out = CDRF_NEWFONT;
+        return true;
+    }
+    return false;
+}
+
+void open_nav_from_point(const POINT& pt)
+{
+    int sidebar_w = g_app.sidebarRect.right;
+    if (pt.x < 0 || pt.x >= sidebar_w) return;
+    RECT rc{};
+    GetClientRect(g_app.hwnd, &rc);
+    for (int i = 0; i < PAGE_COUNT; ++i) {
+        uilayout::Rect r = uilayout::sidebar_nav_item(sidebar_w, rc.bottom, i, g_app.dpi);
+        if (r.contains(pt.x, pt.y)) {
+            switch_page(i);
+            return;
+        }
+    }
+    uilayout::Rect tb = uilayout::sidebar_theme_button(sidebar_w, rc.bottom, g_app.dpi);
+    if (tb.contains(pt.x, pt.y)) {
+        wsltheme::Mode next = wsltheme::next_mode(fl::theme_mode());
+        g_app.settings.theme = wsltheme::mode_code(next);
+        save_settings_to_disk();
+        apply_theme_setting_impl();
+        if (g_app.currentPage == PAGE_SETTINGS && g_page_hooks[PAGE_SETTINGS].on_show) {
+            g_page_hooks[PAGE_SETTINGS].on_show();
+        }
+    }
 }
 
 LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -496,17 +875,19 @@ LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_CREATE: {
         g_app.hwnd = hwnd;
         g_app.taskbarCreatedMsg = RegisterWindowMessageW(L"TaskbarCreated");
+        create_hosts(hwnd);
         create_frame_controls(hwnd);
         for (int p = 0; p < PAGE_COUNT; ++p) {
             if (g_page_hooks[p].create) {
+                g_build_parent = g_app.hosts[p];
                 g_building_page = p;
                 g_page_hooks[p].create();
                 g_building_page = -1;
+                g_build_parent = nullptr;
             }
         }
-        apply_fonts_all();
-        SendMessageW(g_app.sidebarTitle, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontTitle), TRUE);
-        SendMessageW(g_app.sidebarSubtitle, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.font), TRUE);
+        fl::apply_window_chrome(hwnd);
+        fl::apply_theme_recursive(hwnd);
         relocalize_all_impl();
         layout_frame();
         switch_page(PAGE_DASHBOARD);
@@ -520,42 +901,62 @@ LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             return 0;
         }
         layout_frame();
-        if (g_page_hooks[g_app.currentPage].layout) {
-            g_page_hooks[g_app.currentPage].layout(g_app.contentRect);
-        }
+        layout_current_page_impl();
+        InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     }
     case WM_GETMINMAXINFO: {
         MINMAXINFO* mmi = reinterpret_cast<MINMAXINFO*>(lp);
-        mmi->ptMinTrackSize.x = S(900);
-        mmi->ptMinTrackSize.y = S(600);
+        mmi->ptMinTrackSize.x = fl::scale_px(900);
+        mmi->ptMinTrackSize.y = fl::scale_px(600);
         return 0;
     }
     case WM_DPICHANGED: {
         UINT new_dpi = HIWORD(wp);
         if (new_dpi != 0) {
             g_app.dpi = static_cast<int>(new_dpi);
-            HFONT oldFont = g_app.font;
-            HFONT oldBold = g_app.fontBold;
-            HFONT oldTitle = g_app.fontTitle;
-            HFONT oldMono = g_app.fontMono;
-            recreate_fonts();
+            fl::rebuild_fonts(g_app.dpi);
+            sync_app_fonts();
             apply_fonts_all();
-            SendMessageW(g_app.sidebarTitle, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontTitle), TRUE);
-            SendMessageW(g_app.sidebarSubtitle, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.font), TRUE);
-            update_tab_fonts();
-            if (oldFont) DeleteObject(oldFont);
-            if (oldBold) DeleteObject(oldBold);
-            if (oldTitle) DeleteObject(oldTitle);
-            if (oldMono) DeleteObject(oldMono);
+            fl::apply_theme_recursive(hwnd);
             RECT* suggested = reinterpret_cast<RECT*>(lp);
             if (suggested) {
                 SetWindowPos(hwnd, nullptr, suggested->left, suggested->top, suggested->right - suggested->left,
                              suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
             }
-            relocalize_all_impl();
             layout_frame();
-            if (g_page_hooks[g_app.currentPage].layout) g_page_hooks[g_app.currentPage].layout(g_app.contentRect);
+            layout_current_page_impl();
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        return 0;
+    }
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(hwnd, &ps);
+        paint_frame(dc);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLOREDIT:
+    case WM_CTLCOLORLISTBOX:
+    case WM_CTLCOLORBTN:
+    case WM_CTLCOLORSCROLLBAR:
+        return reinterpret_cast<LRESULT>(fl::ctl_color(reinterpret_cast<HDC>(wp), reinterpret_cast<HWND>(lp), msg));
+    case WM_SETTINGCHANGE: {
+        if (lp && lstrcmpiW(reinterpret_cast<const wchar_t*>(lp), L"ImmersiveColorSet") == 0) {
+            if (fl::theme_mode() == wsltheme::Mode::System) {
+                fl::refresh_system_state();
+                fl::set_theme_mode(fl::theme_mode());
+                fl::apply_window_chrome(hwnd);
+                fl::apply_theme_recursive(hwnd);
+                for (int i = 0; i < PAGE_COUNT; ++i) {
+                    if (g_app.hosts[i]) InvalidateRect(g_app.hosts[i], nullptr, TRUE);
+                }
+                InvalidateRect(hwnd, nullptr, TRUE);
+            }
         }
         return 0;
     }
@@ -563,13 +964,18 @@ LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         int id = LOWORD(wp);
         int code = HIWORD(wp);
         HWND ctrl = reinterpret_cast<HWND>(lp);
-        if (id >= IDC_TAB_BASE && id < IDC_TAB_BASE + PAGE_COUNT) {
-            if (code == BN_CLICKED) switch_page(id - IDC_TAB_BASE);
-            return 0;
-        }
         if (id == IDC_COPY && code == BN_CLICKED) {
             set_clipboard_text(g_app.previewCommand);
             set_status(trs("status.copied"));
+            return 0;
+        }
+        if (id == IDC_CLEAR && code == BN_CLICKED) {
+            log_clear();
+            return 0;
+        }
+        if (id == IDC_COLLAPSE && code == BN_CLICKED) {
+            g_app.dockUserToggled = true;
+            set_dock_expanded_impl(!g_app.dockExpanded);
             return 0;
         }
         if (id >= 40000) {
@@ -585,11 +991,83 @@ LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_NOTIFY: {
         NMHDR* hdr = reinterpret_cast<NMHDR*>(lp);
         LRESULT res = 0;
+        if (handle_listview_customdraw(hdr, &res)) {
+            return res;
+        }
         int page = g_app.currentPage;
         if (hdr && g_page_hooks[page].notify && g_page_hooks[page].notify(hdr, &res)) {
             return res;
         }
         break;
+    }
+    case WM_MOUSEMOVE: {
+        POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        int old_hover = g_app.hoverNav;
+        bool old_theme = g_app.hoverTheme;
+        RECT rc{};
+        GetClientRect(hwnd, &rc);
+        int sidebar_w = g_app.sidebarRect.right;
+        g_app.hoverNav = -1;
+        g_app.hoverTheme = false;
+        if (pt.x >= 0 && pt.x < sidebar_w) {
+            for (int i = 0; i < PAGE_COUNT; ++i) {
+                uilayout::Rect r = uilayout::sidebar_nav_item(sidebar_w, rc.bottom, i, g_app.dpi);
+                if (r.contains(pt.x, pt.y)) {
+                    g_app.hoverNav = i;
+                    break;
+                }
+            }
+            uilayout::Rect tb = uilayout::sidebar_theme_button(sidebar_w, rc.bottom, g_app.dpi);
+            if (tb.contains(pt.x, pt.y)) g_app.hoverTheme = true;
+        }
+        if (!g_app.sidebarMouseTracked) {
+            TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
+            TrackMouseEvent(&tme);
+            g_app.sidebarMouseTracked = true;
+        }
+        if (old_hover != g_app.hoverNav || old_theme != g_app.hoverTheme) {
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        g_app.sidebarMouseTracked = false;
+        if (g_app.hoverNav != -1 || g_app.hoverTheme) {
+            g_app.hoverNav = -1;
+            g_app.hoverTheme = false;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        return 0;
+    case WM_LBUTTONUP: {
+        POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        open_nav_from_point(pt);
+        return 0;
+    }
+    case WM_SETCURSOR: {
+        if (LOWORD(lp) == HTCLIENT) {
+            POINT pt;
+            GetCursorPos(&pt);
+            ScreenToClient(hwnd, &pt);
+            int sidebar_w = g_app.sidebarRect.right;
+            RECT rc{};
+            GetClientRect(hwnd, &rc);
+            bool hand = false;
+            for (int i = 0; i < PAGE_COUNT && !hand; ++i) {
+                hand = uilayout::sidebar_nav_item(sidebar_w, rc.bottom, i, g_app.dpi).contains(pt.x, pt.y);
+            }
+            if (uilayout::sidebar_theme_button(sidebar_w, rc.bottom, g_app.dpi).contains(pt.x, pt.y)) hand = true;
+            if (hand) {
+                SetCursor(LoadCursorW(nullptr, IDC_HAND));
+                return TRUE;
+            }
+        }
+        break;
+    }
+    case WM_APP + 120: { // kMsgHostRelayout from a page host after scrolling
+        if (reinterpret_cast<HWND>(lp) == g_app.hosts[g_app.currentPage]) {
+            layout_current_page_impl();
+        }
+        return 0;
     }
     case WM_CLOSE: {
         if (!g_app.exiting && g_app.settings.minimize_to_tray) {
@@ -602,6 +1080,10 @@ LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     }
     case WM_DESTROY: {
         stop_tray_timer();
+        if (g_app.progressTimer) {
+            KillTimer(hwnd, 2);
+            g_app.progressTimer = 0;
+        }
         if (g_app.trayAdded) {
             Shell_NotifyIconW(NIM_DELETE, &g_app.nid);
             g_app.trayAdded = false;
@@ -613,6 +1095,12 @@ LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (wp == 1) {
             if (g_app.hiddenToTray) {
                 refresh_distros();
+            }
+            return 0;
+        }
+        if (wp == 2) {
+            if (g_app.runningTasks > 0) {
+                InvalidateRect(hwnd, &g_app.dockRect, FALSE);
             }
             return 0;
         }
@@ -647,6 +1135,10 @@ LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         show_main_window_impl(true);
         return 0;
     }
+    if (msg == static_cast<UINT>(tray::kQuitMessage)) {
+        really_exit();
+        return 0;
+    }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
@@ -664,61 +1156,70 @@ DWORD WINAPI worker_proc(LPVOID param)
 void query_registry_metadata()
 {
     HKEY lxss = nullptr;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Lxss", 0, KEY_READ, &lxss) != ERROR_SUCCESS) {
-        return;
-    }
-    wchar_t subname[256];
-    for (DWORD idx = 0;; ++idx) {
-        DWORD len = 256;
-        LONG rc = RegEnumKeyExW(lxss, idx, subname, &len, nullptr, nullptr, nullptr, nullptr);
-        if (rc != ERROR_SUCCESS) break;
-        HKEY sub = nullptr;
-        if (RegOpenKeyExW(lxss, subname, 0, KEY_READ, &sub) != ERROR_SUCCESS) continue;
-        wchar_t distroname[256] = {0};
-        DWORD type = 0;
-        DWORD cb = sizeof(distroname);
-        if (RegQueryValueExW(sub, L"DistributionName", nullptr, &type, reinterpret_cast<BYTE*>(distroname), &cb) != ERROR_SUCCESS || type != REG_SZ) {
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Lxss", 0, KEY_READ, &lxss) == ERROR_SUCCESS) {
+        DWORD dv = 0;
+        DWORD dv_size = sizeof(dv);
+        DWORD dv_type = 0;
+        if (RegQueryValueExW(lxss, L"DefaultVersion", nullptr, &dv_type, reinterpret_cast<BYTE*>(&dv), &dv_size) == ERROR_SUCCESS &&
+            dv_type == REG_DWORD) {
+            g_app.defaultWslVersion = static_cast<int>(dv);
+        }
+        wchar_t subname[256];
+        for (DWORD idx = 0;; ++idx) {
+            DWORD len = 256;
+            LONG rc = RegEnumKeyExW(lxss, idx, subname, &len, nullptr, nullptr, nullptr, nullptr);
+            if (rc != ERROR_SUCCESS) break;
+            HKEY sub = nullptr;
+            if (RegOpenKeyExW(lxss, subname, 0, KEY_READ, &sub) != ERROR_SUCCESS) continue;
+            wchar_t distroname[256] = {0};
+            DWORD type = 0;
+            DWORD cb = sizeof(distroname);
+            if (RegQueryValueExW(sub, L"DistributionName", nullptr, &type, reinterpret_cast<BYTE*>(distroname), &cb) != ERROR_SUCCESS ||
+                type != REG_SZ) {
+                RegCloseKey(sub);
+                continue;
+            }
+            std::string name = narrow(distroname);
+            std::wstring base_path_w;
+            wchar_t pathbuf[2048] = {0};
+            cb = sizeof(pathbuf);
+            if (RegQueryValueExW(sub, L"BasePath", nullptr, &type, reinterpret_cast<BYTE*>(pathbuf), &cb) == ERROR_SUCCESS &&
+                type == REG_SZ) {
+                base_path_w = pathbuf;
+            }
             RegCloseKey(sub);
-            continue;
-        }
-        std::string name = narrow(distroname);
-        std::wstring base_path_w;
-        wchar_t pathbuf[2048] = {0};
-        cb = sizeof(pathbuf);
-        if (RegQueryValueExW(sub, L"BasePath", nullptr, &type, reinterpret_cast<BYTE*>(pathbuf), &cb) == ERROR_SUCCESS && type == REG_SZ) {
-            base_path_w = pathbuf;
-        }
-        RegCloseKey(sub);
-        for (wsl::Distro& d : g_app.distros) {
-            if (d.name == name) {
-                if (!base_path_w.empty()) {
-                    d.base_path = narrow(base_path_w);
-                    std::wstring vhdx = base_path_w;
-                    if (!vhdx.empty() && vhdx.back() != L'\\') vhdx.push_back(L'\\');
-                    vhdx += L"ext4.vhdx";
-                    d.disk_path = narrow(vhdx);
-                    WIN32_FILE_ATTRIBUTE_DATA fad{};
-                    if (GetFileAttributesExW(vhdx.c_str(), GetFileExInfoStandard, &fad)) {
-                        d.disk_size_bytes = (static_cast<uint64_t>(fad.nFileSizeHigh) << 32) | static_cast<uint64_t>(fad.nFileSizeLow);
+            for (wsl::Distro& d : g_app.distros) {
+                if (d.name == name) {
+                    if (!base_path_w.empty()) {
+                        d.base_path = narrow(base_path_w);
+                        std::wstring vhdx = base_path_w;
+                        if (!vhdx.empty() && vhdx.back() != L'\\') vhdx.push_back(L'\\');
+                        vhdx += L"ext4.vhdx";
+                        d.disk_path = narrow(vhdx);
+                        WIN32_FILE_ATTRIBUTE_DATA fad{};
+                        if (GetFileAttributesExW(vhdx.c_str(), GetFileExInfoStandard, &fad)) {
+                            d.disk_size_bytes = (static_cast<uint64_t>(fad.nFileSizeHigh) << 32) | static_cast<uint64_t>(fad.nFileSizeLow);
+                        }
                     }
+                    break;
                 }
-                break;
             }
         }
+        RegCloseKey(lxss);
     }
-    RegCloseKey(lxss);
 }
 
 } // namespace
 
 // ---------------------------------------------------------------------------
-// Public wrappers (definitions live in the anonymous namespace above)
+// Public API
 
 void show_main_window(bool activate) { show_main_window_impl(activate); }
 void hide_to_tray() { hide_to_tray_impl(); }
 void relocalize_all() { relocalize_all_impl(); }
-
-// Shared helpers exposed through app.h
+void apply_theme_setting() { apply_theme_setting_impl(); }
+void layout_current_page() { layout_current_page_impl(); }
+void set_dock_expanded(bool expanded) { set_dock_expanded_impl(expanded); }
 
 std::string trs(const char* key)
 {
@@ -733,7 +1234,10 @@ std::string trf(const char* key, std::initializer_list<std::string> args)
 
 void set_status(const std::string& text)
 {
-    set_text(g_app.statusLabel, text);
+    g_app.statusText = text;
+    if (g_app.hwnd && !g_app.hiddenToTray) {
+        InvalidateRect(g_app.hwnd, nullptr, FALSE);
+    }
 }
 
 void log_append(const std::string& text)
@@ -742,7 +1246,6 @@ void log_append(const std::string& text)
     std::string t = text;
     while (!t.empty() && (t.back() == '\n' || t.back() == '\r')) t.pop_back();
     if (t.empty()) return;
-    // Prefix each line? keep raw output with CRLF conversion.
     std::string converted;
     for (size_t i = 0; i < t.size(); ++i) {
         if (t[i] == '\n') {
@@ -794,6 +1297,19 @@ void enable_ctrl(HWND h, bool enabled)
     if (h) EnableWindow(h, enabled ? TRUE : FALSE);
 }
 
+HWND make_header_button(int page, int id, const std::string& text, fl::BtnStyle style)
+{
+    HWND h = CreateWindowExW(0, fl::kButtonClass, widen(text).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0,
+                             fl::scale_px(80), fl::scale_px(32), g_app.hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                             g_app.inst, nullptr);
+    if (h) {
+        fl::set_button_style(h, style);
+        fl::set_font_kind(h, fl::FK_BODY);
+        if (page >= 0 && page < PAGE_COUNT) g_app.headerControls[page].push_back(h);
+    }
+    return h;
+}
+
 void register_page_control(HWND hwnd, int page)
 {
     if (hwnd && page >= 0 && page < PAGE_COUNT) {
@@ -803,15 +1319,16 @@ void register_page_control(HWND hwnd, int page)
 
 void recreate_fonts()
 {
-    g_app.font = create_font(L"Segoe UI", 9, FW_NORMAL);
-    g_app.fontBold = create_font(L"Segoe UI", 9, FW_SEMIBOLD);
-    g_app.fontTitle = create_font(L"Segoe UI", 12, FW_BOLD);
-    g_app.fontMono = create_font(L"Consolas", 9, FW_NORMAL);
+    fl::rebuild_fonts(g_app.dpi);
+    sync_app_fonts();
 }
 
 void apply_fonts_all()
 {
-    if (g_app.hwnd) EnumChildWindows(g_app.hwnd, enum_font_proc, 0);
+    if (g_app.hwnd) EnumChildWindows(g_app.hwnd, [](HWND child, LPARAM) -> BOOL {
+        fl::apply_font_to_control(child);
+        return TRUE;
+    }, 0);
 }
 
 void switch_page(int page)
@@ -819,13 +1336,13 @@ void switch_page(int page)
     if (page < 0 || page >= PAGE_COUNT) return;
     g_app.currentPage = page;
     for (int i = 0; i < PAGE_COUNT; ++i) {
-        for (HWND h : g_app.pageControls[i]) {
-            if (h) ShowWindow(h, i == page ? SW_SHOW : SW_HIDE);
-        }
+        if (g_app.hosts[i]) ShowWindow(g_app.hosts[i], i == page ? SW_SHOW : SW_HIDE);
     }
-    update_tab_fonts();
-    if (g_page_hooks[page].layout) g_page_hooks[page].layout(g_app.contentRect);
+    fl::host_set_scroll_y(g_app.hosts[page], fl::host_scroll_y(g_app.hosts[page]));
+    layout_frame();
+    layout_current_page_impl();
     if (g_page_hooks[page].on_show) g_page_hooks[page].on_show();
+    InvalidateRect(g_app.hwnd, nullptr, FALSE);
 }
 
 void run_command_async(const std::string& command_line, const std::string& label, DoneCallback on_done, bool log_output)
@@ -836,14 +1353,23 @@ void run_command_async(const std::string& command_line, const std::string& label
     task->log_output = log_output;
     task->on_done = std::move(on_done);
     if (log_output) {
+        if (!g_app.dockExpanded && g_app.hwnd) {
+            set_dock_expanded_impl(true);
+        }
         set_status(trf("status.running_cmd", {label.empty() ? command_line : label}));
         log_append("> " + (label.empty() ? command_line : label));
     }
+    ++g_app.runningTasks;
+    if (g_app.hwnd && !g_app.progressTimer) {
+        g_app.progressTimer = SetTimer(g_app.hwnd, 2, 33, nullptr);
+    }
+    if (g_app.hwnd) InvalidateRect(g_app.hwnd, &g_app.dockRect, FALSE);
     HANDLE h = CreateThread(nullptr, 0, worker_proc, task, 0, nullptr);
     if (h) {
         CloseHandle(h);
     } else {
         delete task;
+        if (g_app.runningTasks > 0) --g_app.runningTasks;
         set_status(trf("status.failed", {"-1"}));
     }
 }
@@ -877,6 +1403,7 @@ void refresh_distros()
             query_registry_metadata();
             notify_pages_distros();
             update_tray_icon_and_tip();
+            if (g_app.hwnd) InvalidateRect(g_app.hwnd, nullptr, FALSE);
         }
         if (g_app.distrosQueued) {
             g_app.distrosQueued = false;
@@ -1041,13 +1568,38 @@ std::string validate_config_error_text(const std::string& code, const config::Ke
     return trs("err.invalid_value");
 }
 
+void route_mouse_wheel(WPARAM wp, LPARAM lp)
+{
+    // WM_MOUSEWHEEL normally goes to the focus window; route it to the control under the cursor
+    // so page scrolling and card lists work regardless of focus.
+    POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+    HWND cur = WindowFromPoint(pt);
+    for (int depth = 0; depth < 8 && cur; ++depth) {
+        wchar_t cls[64] = {0};
+        GetClassNameW(cur, cls, 63);
+        if (wcscmp(cls, WC_LISTVIEWW) == 0 || wcscmp(cls, L"ComboBox") == 0 || wcscmp(cls, L"ComboBoxEx32") == 0 ||
+            wcscmp(cls, L"FluentDistroList") == 0 || wcscmp(cls, fl::kHostClass) == 0) {
+            SendMessageW(cur, WM_MOUSEWHEEL, wp, lp);
+            return;
+        }
+        cur = GetParent(cur);
+    }
+    HWND host = g_app.hosts[g_app.currentPage];
+    if (host) {
+        RECT hr;
+        GetWindowRect(host, &hr);
+        if (PtInRect(&hr, pt)) SendMessageW(host, WM_MOUSEWHEEL, wp, lp);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Entry point
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int)
 {
     g_app.inst = hInstance;
-    g_app.windowBrush = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    fl::init(hInstance);
+    g_app.windowBrush = fl::window_brush();
 
     // Command line arguments
     int argc = 0;
@@ -1073,22 +1625,38 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int)
 
     wchar_t envbuf[4096] = {0};
     if (GetEnvironmentVariableW(L"USERPROFILE", envbuf, 4096) > 0) g_app.userHome = envbuf;
-    if (GetEnvironmentVariableW(L"APPDATA", envbuf, 4096) > 0) {
-        g_app.appDataDir = std::wstring(envbuf) + L"\\WSLGuiManager";
+    std::wstring appdata;
+    if (GetEnvironmentVariableW(L"APPDATA", envbuf, 4096) > 0) appdata = envbuf;
+    if (!appdata.empty()) {
+        g_app.appDataDir = appdata + L"\\WSL-GUI-Manager";
     } else {
         g_app.appDataDir = g_app.exeDir;
     }
     wchar_t tempbuf[MAX_PATH] = {0};
     if (GetTempPathW(MAX_PATH, tempbuf) > 0) g_app.tempDir = tempbuf;
-    g_app.settingsPath = g_app.appDataDir + L"\\app_settings.ini";
+    g_app.settingsPath = g_app.appDataDir + L"\\settings.ini";
 
+    if (startup.quit) {
+        HWND existing = nullptr;
+        for (int i = 0; i < 20 && !existing; ++i) {
+            existing = FindWindowW(kWindowClass, nullptr);
+            if (!existing) Sleep(50);
+        }
+        if (existing) {
+            PostMessageW(existing, static_cast<UINT>(tray::kQuitMessage), 0, 0);
+        }
+        fl::shutdown();
+        return 0;
+    }
     if (startup.show_help) {
         std::string usage = tray::startup_usage(narrow(g_app.exePath));
         MessageBoxW(nullptr, widen(usage).c_str(), L"WSL GUI Manager", MB_OK | MB_ICONINFORMATION);
+        fl::shutdown();
         return 0;
     }
     if (startup.show_version) {
-        MessageBoxW(nullptr, L"WSL GUI Manager 1.0.0 (Hikaproj, MIT License)", L"WSL GUI Manager", MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(nullptr, L"WSL GUI Manager " WSLGM_VERSION L" (Hikaproj, MIT License)", L"WSL GUI Manager", MB_OK | MB_ICONINFORMATION);
+        fl::shutdown();
         return 0;
     }
 
@@ -1104,10 +1672,11 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int)
             PostMessageW(existing, tray::kIdWindowRestoreMessage, 0, 0);
         }
         CloseHandle(mutex);
+        fl::shutdown();
         return 0;
     }
 
-    // Settings
+    // Settings (migrate the v1.0.0 location %APPDATA%\WSLGuiManager\app_settings.ini once)
     app::AppSettings defaults;
     defaults.template_dir = narrow(g_app.userHome) + "\\WSLTemplates";
     defaults.install_dir = narrow(g_app.userHome) + "\\WSL";
@@ -1116,6 +1685,17 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int)
     defaults.minimize_to_tray = true;
     app::AppSettings loaded = defaults;
     bool existed = app::load_settings(narrow(g_app.settingsPath), &loaded);
+    if (!existed && !appdata.empty()) {
+        std::string legacy_path = narrow(appdata) + "\\WSLGuiManager\\app_settings.ini";
+        if (app::load_settings(legacy_path, &loaded)) {
+            app::AppSettings check = defaults;
+            if (app::load_settings(legacy_path, &check)) {
+                loaded = check;
+            }
+            existed = true;
+            app::save_settings(narrow(g_app.settingsPath), loaded);
+        }
+    }
     if (!existed) {
         loaded.language = i18n::code(i18n::detect_from_langid(GetUserDefaultUILanguage()));
         app::save_settings(narrow(g_app.settingsPath), loaded);
@@ -1126,10 +1706,13 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int)
     g_app.settings = loaded;
     g_app.lang = i18n::from_code(g_app.settings.language, i18n::Lang::Ja);
 
-    // DPI and fonts
+    // DPI, theme and fonts
     g_app.dpi = static_cast<int>(GetDpiForSystem());
     if (g_app.dpi <= 0) g_app.dpi = 96;
-    recreate_fonts();
+    fl::refresh_system_state();
+    fl::set_theme_mode(wsltheme::parse_mode(g_app.settings.theme));
+    fl::rebuild_fonts(g_app.dpi);
+    sync_app_fonts();
 
     // Cursors and icons
     g_app.arrowCursor = LoadCursorW(nullptr, IDC_ARROW);
@@ -1165,14 +1748,16 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int)
     wc.hIcon = g_app.iconAppLarge;
     wc.hIconSm = g_app.iconAppSmall;
     wc.hCursor = g_app.arrowCursor;
-    wc.hbrBackground = g_app.windowBrush;
+    wc.hbrBackground = nullptr;
     wc.lpszClassName = kWindowClass;
     RegisterClassExW(&wc);
 
-    HWND hwnd = CreateWindowExW(0, kWindowClass, L"WSL GUI Manager", WS_OVERLAPPEDWINDOW,
-                                CW_USEDEFAULT, CW_USEDEFAULT, S(1180), S(760), nullptr, nullptr, hInstance, nullptr);
+    HWND hwnd = CreateWindowExW(0, kWindowClass, L"WSL GUI Manager", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+                                CW_USEDEFAULT, CW_USEDEFAULT, fl::scale_px(1180), fl::scale_px(760), nullptr, nullptr,
+                                hInstance, nullptr);
     if (!hwnd) {
         if (mutex) CloseHandle(mutex);
+        fl::shutdown();
         return 1;
     }
 
@@ -1197,10 +1782,15 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int)
 
     MSG msg{};
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (msg.message == WM_MOUSEWHEEL) {
+            route_mouse_wheel(msg.wParam, msg.lParam);
+            continue;
+        }
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
 
     if (mutex) CloseHandle(mutex);
+    fl::shutdown();
     return 0;
 }

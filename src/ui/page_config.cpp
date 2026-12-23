@@ -372,41 +372,68 @@ void relocalize()
 
 void layout(const RECT& area)
 {
+    HWND host = g_app.hosts[PAGE_CONFIG];
     int x = area.left;
     int y = area.top;
-    int w = area.right - area.left;
-    int h = area.bottom - area.top;
+    int W = area.right - area.left;
+    int pad = fl::scale_px(14);
 
-    MoveWindow(s_cfg_kind_label, x, y + S(4), S(110), S(20), TRUE);
-    MoveWindow(s_kind, x + S(114), y, S(190), S(200), TRUE);
-    MoveWindow(s_distro_label, x + S(314), y + S(4), S(120), S(20), TRUE);
-    MoveWindow(s_distro, x + S(438), y, S(170), S(200), TRUE);
-    MoveWindow(s_load, area.right - S(210), y, S(100), S(24), TRUE);
-    MoveWindow(s_save, area.right - S(104), y, S(104), S(24), TRUE);
-    y += S(28);
-    MoveWindow(s_path_label, x, y, w, S(20), TRUE);
-    y += S(22);
-    MoveWindow(s_info, x, y, w, S(20), TRUE);
-    y += S(22);
+    // Card 1: toolbar (kind, distro, load, save)
+    int bar_h = fl::scale_px(56);
+    fl::host_decor_card(host, x, y, W, bar_h);
+    int bx = x + pad;
+    int cy = y + fl::scale_px(15);
+    MoveWindow(s_cfg_kind_label, bx, cy + fl::scale_px(4), fl::scale_px(94), fl::scale_px(20), TRUE);
+    bx += fl::scale_px(96);
+    MoveWindow(s_kind, bx, cy, fl::scale_px(150), fl::scale_px(200), TRUE);
+    bx += fl::scale_px(158);
+    MoveWindow(s_distro_label, bx, cy + fl::scale_px(4), fl::scale_px(62), fl::scale_px(20), TRUE);
+    bx += fl::scale_px(64);
+    int save_w = fl::scale_px(84);
+    int load_w = fl::scale_px(84);
+    int distro_w = x + W - pad - save_w - fl::scale_px(6) - load_w - fl::scale_px(6) - bx;
+    if (distro_w < fl::scale_px(100)) distro_w = fl::scale_px(100);
+    MoveWindow(s_distro, bx, cy, distro_w, fl::scale_px(200), TRUE);
+    bx += distro_w + fl::scale_px(6);
+    MoveWindow(s_load, bx, cy + fl::scale_px(1), load_w, fl::scale_px(28), TRUE);
+    MoveWindow(s_save, x + W - pad - save_w, cy + fl::scale_px(1), save_w, fl::scale_px(28), TRUE);
 
-    int bottom_part = S(156);
-    int list_h = h - (y - area.top) - bottom_part - S(8);
-    if (list_h < S(90)) list_h = S(90);
-    MoveWindow(s_list, x, y, w, list_h, TRUE);
-    y += list_h + S(6);
+    int py = y + bar_h + fl::scale_px(6);
+    MoveWindow(s_path_label, x + fl::scale_px(4), py, W - fl::scale_px(8), fl::scale_px(20), TRUE);
+    py += fl::scale_px(21);
+    MoveWindow(s_info, x + fl::scale_px(4), py, W - fl::scale_px(8), fl::scale_px(20), TRUE);
+    py += fl::scale_px(24);
 
-    MoveWindow(s_value_label, x, y + S(4), S(140), S(20), TRUE);
-    MoveWindow(s_value, x + S(144), y, w - S(144) - S(214), S(24), TRUE);
-    MoveWindow(s_apply, area.right - S(206), y, S(100), S(24), TRUE);
-    MoveWindow(s_reset, area.right - S(100), y, S(100), S(24), TRUE);
-    y += S(30);
+    int value_h = fl::scale_px(30);
+    int raw_h = fl::scale_px(108);
+    int hint_h = fl::scale_px(20);
+    int fixed_below = value_h + fl::scale_px(8) + raw_h + fl::scale_px(4) + hint_h + fl::scale_px(8);
+    int list_card_h = area.bottom - py - fixed_below;
+    if (list_card_h < fl::scale_px(100)) list_card_h = fl::scale_px(100);
+    fl::host_decor_card(host, x, py, W, list_card_h);
+    int lpad = fl::scale_px(8);
+    MoveWindow(s_list, x + lpad, py + lpad, W - lpad * 2, list_card_h - lpad * 2, TRUE);
+    py += list_card_h + fl::scale_px(8);
 
-    MoveWindow(s_raw_label, x, y, S(220), S(18), TRUE);
-    y += S(20);
-    int raw_h = area.bottom - y - S(22);
-    if (raw_h < S(50)) raw_h = S(50);
-    MoveWindow(s_raw, x, y, w, raw_h, TRUE);
-    MoveWindow(s_hint, x, area.bottom - S(20), w, S(20), TRUE);
+    int lw = fl::scale_px(118);
+    int btnw = fl::scale_px(86);
+    MoveWindow(s_value_label, x + fl::scale_px(4), py + fl::scale_px(4), lw, fl::scale_px(20), TRUE);
+    int vx = x + fl::scale_px(4) + lw;
+    int vw = W - lw - fl::scale_px(8) - btnw * 2 - fl::scale_px(12);
+    if (vw < fl::scale_px(80)) vw = fl::scale_px(80);
+    MoveWindow(s_value, vx, py, vw, value_h, TRUE);
+    MoveWindow(s_apply, x + W - btnw * 2 - fl::scale_px(6), py, btnw, value_h, TRUE);
+    MoveWindow(s_reset, x + W - btnw, py, btnw, value_h, TRUE);
+    py += value_h + fl::scale_px(8);
+
+    fl::host_decor_card(host, x, py, W, raw_h);
+    MoveWindow(s_raw_label, x + pad, py + fl::scale_px(6), W - pad * 2, fl::scale_px(20), TRUE);
+    int raw_edit_y = py + fl::scale_px(28);
+    int raw_edit_h = raw_h - fl::scale_px(28) - fl::scale_px(10);
+    if (raw_edit_h < fl::scale_px(40)) raw_edit_h = fl::scale_px(40);
+    MoveWindow(s_raw, x + pad, raw_edit_y, W - pad * 2, raw_edit_h, TRUE);
+    py += raw_h + fl::scale_px(4);
+    MoveWindow(s_hint, x + fl::scale_px(4), py, W - fl::scale_px(8), hint_h, TRUE);
 }
 
 bool handle_command(HWND ctrl, int id, int code)
@@ -459,18 +486,18 @@ void config_create()
     s_distro_label = make_static(parent, ID_C_DISTRO_LABEL, "");
     s_kind = make_combo(parent, ID_C_KIND, false);
     s_distro = make_combo(parent, ID_C_DISTRO, false);
-    s_load = make_button(parent, ID_C_LOAD, "");
-    s_save = make_button(parent, ID_C_SAVE, "");
-    s_path_label = make_static(parent, ID_C_PATH, "");
-    s_info = make_static(parent, ID_C_INFO, "");
+    s_load = make_button_style(parent, ID_C_LOAD, "", fl::BtnStyle::Secondary);
+    s_save = make_button_style(parent, ID_C_SAVE, "", fl::BtnStyle::Primary);
+    s_path_label = make_caption(parent, ID_C_PATH, "");
+    s_info = make_caption(parent, ID_C_INFO, "");
     s_list = make_list(parent, ID_C_LIST);
     s_value_label = make_static(parent, ID_C_VALUE_LABEL, "");
     s_value = make_edit(parent, ID_C_VALUE);
-    s_apply = make_button(parent, ID_C_APPLY, "");
-    s_reset = make_button(parent, ID_C_RESET, "");
+    s_apply = make_button_style(parent, ID_C_APPLY, "", fl::BtnStyle::Secondary);
+    s_reset = make_button_style(parent, ID_C_RESET, "", fl::BtnStyle::Secondary);
     s_raw_label = make_static(parent, ID_C_RAW_LABEL, "");
     s_raw = make_edit(parent, ID_C_RAW, std::string(), true, true, true);
-    s_hint = make_static(parent, ID_C_HINT, "");
+    s_hint = make_caption(parent, ID_C_HINT, "");
 
     g_page_hooks[PAGE_CONFIG].layout = layout;
     g_page_hooks[PAGE_CONFIG].relocalize = relocalize;

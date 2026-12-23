@@ -26,6 +26,7 @@ enum {
     ID_S_UPDATE_LABEL = 1619,
     ID_S_DEFVER_LABEL = 1620,
     ID_S_IP_LABEL = 1621,
+    ID_S_QUICK_TITLE = 1622,
 };
 
 HWND s_status = nullptr;
@@ -49,6 +50,7 @@ HWND s_clearlog = nullptr;
 HWND s_update_label = nullptr;
 HWND s_defver_label = nullptr;
 HWND s_ip_label = nullptr;
+HWND s_quick_title = nullptr;
 
 void populate_ip_distros()
 {
@@ -66,6 +68,7 @@ void populate_ip_distros()
 
 void relocalize()
 {
+    set_text(s_quick_title, trs("sys.quick_title"));
     set_text(s_status, trs("sys.status_btn"));
     set_text(s_version, trs("sys.version_btn"));
     set_text(s_help, trs("sys.help_btn"));
@@ -97,37 +100,66 @@ void relocalize()
 
 void layout(const RECT& area)
 {
+    HWND host = g_app.hosts[PAGE_SYSTEM];
     int x = area.left;
     int y = area.top;
-    int w = area.right - area.left;
+    int W = area.right - area.left;
+    int gap = fl::scale_px(12);
+    int pad = fl::scale_px(14);
+    int left_w = (W - gap) * 46 / 100;
+    int rx = x + left_w + gap;
+    int right_w = W - left_w - gap;
 
+    // Card A: quick actions
+    int a_h = fl::scale_px(190);
+    fl::host_decor_card(host, x, y, left_w, a_h);
+    MoveWindow(s_quick_title, x + pad, y + fl::scale_px(8), left_w - pad * 2, fl::scale_px(24), TRUE);
     std::vector<HWND> btns = {s_status, s_version, s_help, s_shutdown, s_sysshell, s_debugshell, s_clearlog};
-    y = flow_buttons(g_app.hwnd, btns, x, y, area.right, S(28), S(6), S(6));
-    y += S(10);
+    flow_buttons(g_app.hwnd, btns, x + pad, y + fl::scale_px(38), x + left_w - pad, fl::scale_px(30), fl::scale_px(8),
+                 fl::scale_px(6));
 
-    MoveWindow(s_update_label, x, y, S(170), S(20), TRUE);
-    MoveWindow(s_web, x + S(174), y, S(300), S(24), TRUE);
-    y += S(28);
-    MoveWindow(s_pre, x + S(174), y, S(300), S(24), TRUE);
-    MoveWindow(s_update, x + w - S(130), y, S(130), S(26), TRUE);
-    y += S(36);
+    // Card B: WSL update
+    int b_y = y + a_h + gap;
+    int b_h = fl::scale_px(118);
+    fl::host_decor_card(host, x, b_y, left_w, b_h);
+    MoveWindow(s_update_label, x + pad, b_y + fl::scale_px(8), left_w - pad * 2, fl::scale_px(24), TRUE);
+    int ty = b_y + fl::scale_px(40);
+    MoveWindow(s_web, x + pad, ty, left_w / 2 - pad, fl::scale_px(26), TRUE);
+    MoveWindow(s_pre, x + pad + left_w / 2 - pad, ty, left_w / 2 - pad, fl::scale_px(26), TRUE);
+    MoveWindow(s_update, x + pad, ty + fl::scale_px(34), fl::scale_px(130), fl::scale_px(32), TRUE);
 
-    MoveWindow(s_defver_label, x, y + S(4), S(170), S(20), TRUE);
-    MoveWindow(s_defver, x + S(174), y, S(80), S(160), TRUE);
-    MoveWindow(s_defver_btn, x + S(262), y, S(170), S(26), TRUE);
-    y += S(36);
+    // Card C: default version + host IP
+    int c_y = b_y + b_h + gap;
+    int c_h = fl::scale_px(108);
+    fl::host_decor_card(host, x, c_y, left_w, c_h);
+    int lw = fl::scale_px(112);
+    int inner_left = left_w - pad * 2;
+    int row = c_y + fl::scale_px(14);
+    int dv_combo_w = fl::scale_px(64);
+    MoveWindow(s_defver_label, x + pad, row + fl::scale_px(4), lw, fl::scale_px(20), TRUE);
+    MoveWindow(s_defver, x + pad + lw, row, dv_combo_w, fl::scale_px(200), TRUE);
+    int dv_btn_w = inner_left - lw - dv_combo_w - fl::scale_px(8);
+    if (dv_btn_w < fl::scale_px(60)) dv_btn_w = fl::scale_px(60);
+    MoveWindow(s_defver_btn, x + pad + lw + dv_combo_w + fl::scale_px(8), row + fl::scale_px(1), dv_btn_w, fl::scale_px(28), TRUE);
+    row += fl::scale_px(46);
+    MoveWindow(s_ip_label, x + pad, row + fl::scale_px(4), lw, fl::scale_px(20), TRUE);
+    int ip_btn_w = fl::scale_px(96);
+    int ip_combo_w = left_w - pad * 2 - lw - ip_btn_w - fl::scale_px(8);
+    if (ip_combo_w < fl::scale_px(70)) ip_combo_w = fl::scale_px(70);
+    MoveWindow(s_ipdistro, x + pad + lw, row, ip_combo_w, fl::scale_px(200), TRUE);
+    MoveWindow(s_ip_btn, x + left_w - pad - ip_btn_w, row + fl::scale_px(1), ip_btn_w, fl::scale_px(28), TRUE);
 
-    MoveWindow(s_ip_label, x, y + S(4), S(170), S(20), TRUE);
-    MoveWindow(s_ipdistro, x + S(174), y, S(190), S(200), TRUE);
-    MoveWindow(s_ip_btn, x + S(372), y, S(150), S(26), TRUE);
-    y += S(40);
-
-    MoveWindow(s_runner_label, x, y, S(260), S(20), TRUE);
-    y += S(24);
-    MoveWindow(s_runner_args, x, y, w - S(130), S(26), TRUE);
-    MoveWindow(s_runner_btn, x + w - S(124), y, S(124), S(26), TRUE);
-    y += S(32);
-    MoveWindow(s_runner_hint, x, y, w, S(40), TRUE);
+    // Card D: custom runner (right column)
+    int d_h = fl::scale_px(176);
+    if (area.bottom - y > d_h && area.bottom - y < fl::scale_px(260)) d_h = area.bottom - y;
+    fl::host_decor_card(host, rx, y, right_w, d_h);
+    int rpad = pad;
+    int rinner = right_w - rpad * 2;
+    MoveWindow(s_runner_label, rx + rpad, y + fl::scale_px(8), rinner, fl::scale_px(24), TRUE);
+    int run_btn_w = fl::scale_px(96);
+    MoveWindow(s_runner_args, rx + rpad, y + fl::scale_px(40), rinner - run_btn_w - fl::scale_px(8), fl::scale_px(30), TRUE);
+    MoveWindow(s_runner_btn, rx + right_w - rpad - run_btn_w, y + fl::scale_px(40), run_btn_w, fl::scale_px(30), TRUE);
+    MoveWindow(s_runner_hint, rx + rpad, y + fl::scale_px(80), rinner, d_h - fl::scale_px(90), TRUE);
 }
 
 bool handle_command(HWND ctrl, int id, int code)
@@ -238,27 +270,28 @@ bool handle_command(HWND ctrl, int id, int code)
 void system_create()
 {
     HWND parent = g_app.hwnd;
-    s_status = make_button(parent, ID_S_STATUS, "");
-    s_version = make_button(parent, ID_S_VERSION, "");
-    s_help = make_button(parent, ID_S_HELP, "");
-    s_update_label = make_static(parent, ID_S_UPDATE_LABEL, "");
+    s_quick_title = make_section(parent, ID_S_QUICK_TITLE, "");
+    s_status = make_button_style(parent, ID_S_STATUS, "", fl::BtnStyle::Secondary);
+    s_version = make_button_style(parent, ID_S_VERSION, "", fl::BtnStyle::Secondary);
+    s_help = make_button_style(parent, ID_S_HELP, "", fl::BtnStyle::Secondary);
+    s_update_label = make_section(parent, ID_S_UPDATE_LABEL, "");
     s_web = make_check(parent, ID_S_WEB, "");
     s_pre = make_check(parent, ID_S_PRE, "");
-    s_update = make_button(parent, ID_S_UPDATE, "");
+    s_update = make_button_style(parent, ID_S_UPDATE, "", fl::BtnStyle::Primary);
     s_defver_label = make_static(parent, ID_S_DEFVER_LABEL, "");
     s_defver = make_combo(parent, ID_S_DEFVER, false);
-    s_defver_btn = make_button(parent, ID_S_DEFVER_BTN, "");
-    s_shutdown = make_button(parent, ID_S_SHUTDOWN, "");
-    s_sysshell = make_button(parent, ID_S_SYSSHELL, "");
-    s_debugshell = make_button(parent, ID_S_DEBUGSHELL, "");
+    s_defver_btn = make_button_style(parent, ID_S_DEFVER_BTN, "", fl::BtnStyle::Secondary);
+    s_shutdown = make_button_style(parent, ID_S_SHUTDOWN, "", fl::BtnStyle::Secondary);
+    s_sysshell = make_button_style(parent, ID_S_SYSSHELL, "", fl::BtnStyle::Secondary);
+    s_debugshell = make_button_style(parent, ID_S_DEBUGSHELL, "", fl::BtnStyle::Secondary);
     s_ip_label = make_static(parent, ID_S_IP_LABEL, "");
     s_ipdistro = make_combo(parent, ID_S_IPDISTRO, false);
-    s_ip_btn = make_button(parent, ID_S_IP_BTN, "");
-    s_runner_label = make_static(parent, ID_S_RUNNER_LABEL, "");
+    s_ip_btn = make_button_style(parent, ID_S_IP_BTN, "", fl::BtnStyle::Secondary);
+    s_runner_label = make_section(parent, ID_S_RUNNER_LABEL, "");
     s_runner_args = make_edit(parent, ID_S_RUNNER_ARGS);
-    s_runner_btn = make_button(parent, ID_S_RUNNER_BTN, "");
-    s_runner_hint = make_static(parent, ID_S_RUNNER_HINT, "");
-    s_clearlog = make_button(parent, ID_S_CLEARLOG, "");
+    s_runner_btn = make_button_style(parent, ID_S_RUNNER_BTN, "", fl::BtnStyle::Primary);
+    s_runner_hint = make_caption(parent, ID_S_RUNNER_HINT, "");
+    s_clearlog = make_button_style(parent, ID_S_CLEARLOG, "", fl::BtnStyle::Secondary);
 
     g_page_hooks[PAGE_SYSTEM].layout = layout;
     g_page_hooks[PAGE_SYSTEM].relocalize = relocalize;

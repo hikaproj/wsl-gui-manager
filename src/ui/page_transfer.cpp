@@ -195,87 +195,120 @@ void relocalize()
 
 void layout(const RECT& area)
 {
-    int w = area.right - area.left;
-    int h = area.bottom - area.top;
-    int gap = S(12);
-    int left_w = (w - gap) * 56 / 100;
-    int rx = area.left + left_w + gap;
-    int right_w = area.right - rx;
-    int lx = area.left;
-
-    // Top shared active distro row
+    HWND host = g_app.hosts[PAGE_TRANSFER];
+    int W = area.right - area.left;
+    int x = area.left;
     int y = area.top;
-    MoveWindow(s_labels[L_ACTIVE], lx, y + S(4), S(150), S(20), TRUE);
-    MoveWindow(s_active, lx + S(154), y, S(250), S(200), TRUE);
-    y += S(30);
+    int gap = fl::scale_px(10);
+    int pad = fl::scale_px(14);
+    const int sec_h = fl::scale_px(22);
+    const int row_h = fl::scale_px(28);
+    const int fh = fl::scale_px(27);
+    const int lbl_w = fl::scale_px(92);
 
-    // Left column: export, import, in-place
-    MoveWindow(s_labels[L_EXPORT_TITLE], lx, y, left_w, S(18), TRUE);
-    y += S(22);
-    MoveWindow(s_labels[L_EXPORT_FILE], lx, y + S(3), S(80), S(18), TRUE);
-    MoveWindow(s_exp_file, lx + S(84), y, left_w - S(84) - S(64), S(24), TRUE);
-    MoveWindow(s_exp_browse, lx + left_w - S(60), y, S(60), S(24), TRUE);
-    y += S(28);
-    MoveWindow(s_exp_vhd, lx, y, left_w - S(100), S(24), TRUE);
-    MoveWindow(s_exp_btn, lx + left_w - S(96), y, S(96), S(24), TRUE);
-    y += S(32);
+    // Shared active distro row
+    MoveWindow(s_labels[L_ACTIVE], x, y + fl::scale_px(4), fl::scale_px(140), fl::scale_px(20), TRUE);
+    MoveWindow(s_active, x + fl::scale_px(146), y, fl::scale_px(260), fl::scale_px(200), TRUE);
+    y += fl::scale_px(34);
 
-    MoveWindow(s_labels[L_IMPORT_TITLE], lx, y, left_w, S(18), TRUE);
-    y += S(22);
-    MoveWindow(s_labels[L_IMPORT_DISTRO], lx, y + S(3), S(110), S(18), TRUE);
-    MoveWindow(s_imp_distro, lx + S(114), y, left_w - S(114), S(24), TRUE);
-    y += S(27);
-    MoveWindow(s_labels[L_IMPORT_LOC], lx, y + S(3), S(110), S(18), TRUE);
-    MoveWindow(s_imp_loc, lx + S(114), y, left_w - S(114) - S(64), S(24), TRUE);
-    MoveWindow(s_imp_loc_browse, lx + left_w - S(60), y, S(60), S(24), TRUE);
-    y += S(27);
-    MoveWindow(s_labels[L_IMPORT_FILE], lx, y + S(3), S(110), S(18), TRUE);
-    MoveWindow(s_imp_file, lx + S(114), y, left_w - S(114) - S(64), S(24), TRUE);
-    MoveWindow(s_imp_file_browse, lx + left_w - S(60), y, S(60), S(24), TRUE);
-    y += S(27);
-    MoveWindow(s_labels[L_IMPORT_VERSION], lx, y + S(3), S(110), S(18), TRUE);
-    MoveWindow(s_imp_version, lx + S(114), y, S(90), S(160), TRUE);
-    MoveWindow(s_imp_vhd, lx + S(114) + S(96), y, left_w - S(114) - S(96) - S(90), S(24), TRUE);
-    MoveWindow(s_imp_btn, lx + left_w - S(86), y, S(86), S(24), TRUE);
-    y += S(32);
+    int col_gap = fl::scale_px(12);
+    int left_w = (W - col_gap) * 56 / 100;
+    int rx = x + left_w + col_gap;
+    int right_w = W - left_w - col_gap;
+    int inner = left_w - pad * 2;
+    int fx = x + pad + lbl_w;
+    int fw = inner - lbl_w;
 
-    MoveWindow(s_labels[L_INPLACE_TITLE], lx, y, left_w, S(18), TRUE);
-    y += S(22);
-    MoveWindow(s_inp_distro, lx, y, left_w / 2 - S(4), S(24), TRUE);
-    MoveWindow(s_inp_file, lx + left_w / 2 + S(4), y, left_w - left_w / 2 - S(4) - S(64), S(24), TRUE);
-    MoveWindow(s_inp_file_browse, lx + left_w - S(60), y, S(60), S(24), TRUE);
-    y += S(28);
-    MoveWindow(s_inp_btn, lx, y, S(120), S(24), TRUE);
-    MoveWindow(s_labels[L_HINT_INPLACE], lx + S(128), y + S(2), left_w - S(128), S(20), TRUE);
+    // Export card
+    int cy = y;
+    int exp_h = fl::scale_px(98);
+    fl::host_decor_card(host, x, cy, left_w, exp_h);
+    MoveWindow(s_labels[L_EXPORT_TITLE], x + pad, cy + fl::scale_px(6), inner, sec_h, TRUE);
+    int ry = cy + fl::scale_px(32);
+    MoveWindow(s_labels[L_EXPORT_FILE], x + pad, ry + fl::scale_px(4), lbl_w, fl::scale_px(20), TRUE);
+    MoveWindow(s_exp_file, fx, ry, fw - fl::scale_px(66), fh, TRUE);
+    MoveWindow(s_exp_browse, fx + fw - fl::scale_px(60), ry, fl::scale_px(60), fh, TRUE);
+    ry += fl::scale_px(32);
+    MoveWindow(s_exp_vhd, x + pad, ry, fl::scale_px(140), fl::scale_px(26), TRUE);
+    MoveWindow(s_exp_btn, x + left_w - pad - fl::scale_px(96), ry, fl::scale_px(96), fl::scale_px(28), TRUE);
 
-    // Right column: manage
-    int ry = area.top + S(30);
-    MoveWindow(s_labels[L_MANAGE_TITLE], rx, ry, right_w, S(18), TRUE);
-    ry += S(24);
-    MoveWindow(s_labels[L_MANAGE_LOC], rx, ry + S(3), S(110), S(18), TRUE);
-    MoveWindow(s_mng_loc, rx + S(114), ry, right_w - S(114) - S(64), S(24), TRUE);
-    MoveWindow(s_mng_loc_browse, rx + right_w - S(60), ry, S(60), S(24), TRUE);
-    ry += S(27);
-    MoveWindow(s_mng_move_btn, rx + S(114), ry, S(110), S(24), TRUE);
-    ry += S(32);
-    MoveWindow(s_labels[L_MANAGE_USER], rx, ry + S(3), S(110), S(18), TRUE);
-    MoveWindow(s_mng_user, rx + S(114), ry, right_w - S(114) - S(110), S(24), TRUE);
-    MoveWindow(s_mng_user_btn, rx + right_w - S(104), ry, S(104), S(24), TRUE);
-    ry += S(30);
-    MoveWindow(s_labels[L_MANAGE_SPARSE], rx, ry, S(110), S(20), TRUE);
-    MoveWindow(s_mng_sparse, rx + S(114), ry, S(80), S(24), TRUE);
-    MoveWindow(s_mng_sparse_btn, rx + S(200), ry, S(130), S(24), TRUE);
-    ry += S(30);
-    MoveWindow(s_labels[L_MANAGE_RESIZE], rx, ry + S(3), S(110), S(18), TRUE);
-    MoveWindow(s_mng_resize, rx + S(114), ry, right_w - S(114) - S(110), S(24), TRUE);
-    MoveWindow(s_mng_resize_btn, rx + right_w - S(104), ry, S(104), S(24), TRUE);
-    ry += S(32);
-    MoveWindow(s_mng_compact, rx, ry, S(170), S(26), TRUE);
-    ry += S(32);
-    MoveWindow(s_labels[L_HINT_COMPACT], rx, ry, right_w, S(34), TRUE);
-    ry += S(40);
-    MoveWindow(s_labels[L_HINT_FALLBACK], rx, ry, right_w, S(54), TRUE);
-    (void)h;
+    // Import card
+    cy += exp_h + gap;
+    int imp_h = fl::scale_px(162);
+    fl::host_decor_card(host, x, cy, left_w, imp_h);
+    MoveWindow(s_labels[L_IMPORT_TITLE], x + pad, cy + fl::scale_px(6), inner, sec_h, TRUE);
+    ry = cy + fl::scale_px(32);
+    int brow = fl::scale_px(60);
+    MoveWindow(s_labels[L_IMPORT_DISTRO], x + pad, ry + fl::scale_px(4), lbl_w, fl::scale_px(20), TRUE);
+    MoveWindow(s_imp_distro, fx, ry, fw, fh, TRUE);
+    ry += row_h;
+    MoveWindow(s_labels[L_IMPORT_LOC], x + pad, ry + fl::scale_px(4), lbl_w, fl::scale_px(20), TRUE);
+    MoveWindow(s_imp_loc, fx, ry, fw - brow - fl::scale_px(4), fh, TRUE);
+    MoveWindow(s_imp_loc_browse, fx + fw - brow, ry, brow, fh, TRUE);
+    ry += row_h;
+    MoveWindow(s_labels[L_IMPORT_FILE], x + pad, ry + fl::scale_px(4), lbl_w, fl::scale_px(20), TRUE);
+    MoveWindow(s_imp_file, fx, ry, fw - brow - fl::scale_px(4), fh, TRUE);
+    MoveWindow(s_imp_file_browse, fx + fw - brow, ry, brow, fh, TRUE);
+    ry += row_h;
+    MoveWindow(s_labels[L_IMPORT_VERSION], x + pad, ry + fl::scale_px(4), lbl_w, fl::scale_px(20), TRUE);
+    MoveWindow(s_imp_version, fx, ry, fl::scale_px(76), fl::scale_px(200), TRUE);
+    MoveWindow(s_imp_vhd, fx + fl::scale_px(80), ry, fl::scale_px(74), fl::scale_px(26), TRUE);
+    MoveWindow(s_imp_btn, x + left_w - pad - fl::scale_px(86), ry, fl::scale_px(86), fl::scale_px(28), TRUE);
+
+    // In-place card
+    cy += imp_h + gap;
+    int inp_h = fl::scale_px(108);
+    fl::host_decor_card(host, x, cy, left_w, inp_h);
+    MoveWindow(s_labels[L_INPLACE_TITLE], x + pad, cy + fl::scale_px(6), inner, sec_h, TRUE);
+    ry = cy + fl::scale_px(32);
+    int half = (inner - fl::scale_px(4)) / 2;
+    MoveWindow(s_inp_distro, x + pad, ry, half - fl::scale_px(4), fh, TRUE);
+    MoveWindow(s_inp_file, x + pad + half, ry, inner - half - brow - fl::scale_px(4), fh, TRUE);
+    MoveWindow(s_inp_file_browse, x + pad + inner - brow, ry, brow, fh, TRUE);
+    ry += fl::scale_px(32);
+    MoveWindow(s_inp_btn, x + pad, ry, fl::scale_px(118), fl::scale_px(28), TRUE);
+    MoveWindow(s_labels[L_HINT_INPLACE], x + pad + fl::scale_px(126), ry + fl::scale_px(4), inner - fl::scale_px(126),
+               fl::scale_px(38), TRUE);
+
+    // Manage card (right column)
+    int ry2 = y;
+    int avail_h = area.bottom - ry2;
+    int mng_h = fl::scale_px(368);
+    if (avail_h > mng_h) mng_h = avail_h;
+    fl::host_decor_card(host, rx, ry2, right_w, mng_h);
+    int rpad = pad;
+    int rinner = right_w - rpad * 2;
+    int rlbl = fl::scale_px(96);
+    int rfx = rx + rpad + rlbl;
+    int rfw = rinner - rlbl;
+    MoveWindow(s_labels[L_MANAGE_TITLE], rx + rpad, ry2 + fl::scale_px(6), rinner, sec_h, TRUE);
+    int m = ry2 + fl::scale_px(32);
+    MoveWindow(s_labels[L_MANAGE_LOC], rx + rpad, m + fl::scale_px(4), rlbl, fl::scale_px(20), TRUE);
+    MoveWindow(s_mng_loc, rfx, m, rfw - brow - fl::scale_px(4), fh, TRUE);
+    MoveWindow(s_mng_loc_browse, rfx + rfw - brow, m, brow, fh, TRUE);
+    m += row_h + fl::scale_px(2);
+    MoveWindow(s_mng_move_btn, rfx, m, fl::scale_px(110), fl::scale_px(28), TRUE);
+    m += fl::scale_px(32);
+    MoveWindow(s_labels[L_MANAGE_USER], rx + rpad, m + fl::scale_px(4), rlbl, fl::scale_px(20), TRUE);
+    MoveWindow(s_mng_user, rfx, m, rfw - fl::scale_px(106), fh, TRUE);
+    MoveWindow(s_mng_user_btn, rx + right_w - rpad - fl::scale_px(100), m, fl::scale_px(100), fl::scale_px(28), TRUE);
+    m += fl::scale_px(32);
+    MoveWindow(s_labels[L_MANAGE_SPARSE], rx + rpad, m + fl::scale_px(4), rlbl, fl::scale_px(20), TRUE);
+    int sparse_btn_w = fl::scale_px(96);
+    int sparse_toggle_w = rfw - sparse_btn_w - fl::scale_px(6);
+    if (sparse_toggle_w < fl::scale_px(58)) sparse_toggle_w = fl::scale_px(58);
+    MoveWindow(s_mng_sparse, rfx, m, sparse_toggle_w, fl::scale_px(26), TRUE);
+    MoveWindow(s_mng_sparse_btn, rx + right_w - rpad - sparse_btn_w, m, sparse_btn_w, fl::scale_px(28), TRUE);
+    m += fl::scale_px(32);
+    MoveWindow(s_labels[L_MANAGE_RESIZE], rx + rpad, m + fl::scale_px(4), rlbl, fl::scale_px(20), TRUE);
+    MoveWindow(s_mng_resize, rfx, m, rfw - fl::scale_px(106), fh, TRUE);
+    MoveWindow(s_mng_resize_btn, rx + right_w - rpad - fl::scale_px(100), m, fl::scale_px(100), fl::scale_px(28), TRUE);
+    m += fl::scale_px(34);
+    MoveWindow(s_mng_compact, rx + rpad, m, fl::scale_px(168), fl::scale_px(30), TRUE);
+    m += fl::scale_px(36);
+    MoveWindow(s_labels[L_HINT_COMPACT], rx + rpad, m, rinner, fl::scale_px(38), TRUE);
+    m += fl::scale_px(42);
+    MoveWindow(s_labels[L_HINT_FALLBACK], rx + rpad, m, rinner, fl::scale_px(54), TRUE);
 }
 
 std::string vhd_path_for_distro(const wsl::Distro* d)
@@ -482,34 +515,40 @@ bool handle_command(HWND ctrl, int id, int code)
 void transfer_create()
 {
     HWND parent = g_app.hwnd;
-    for (int i = 0; i < L_COUNT; ++i) s_labels[i] = make_static(parent, ID_T_LBL_BASE + i, "");
+    for (int i = 0; i < L_COUNT; ++i) {
+        const bool section = (i == L_EXPORT_TITLE || i == L_IMPORT_TITLE || i == L_INPLACE_TITLE || i == L_MANAGE_TITLE);
+        const bool hint = (i == L_HINT_FALLBACK || i == L_HINT_COMPACT || i == L_HINT_INPLACE);
+        if (section) s_labels[i] = make_section(parent, ID_T_LBL_BASE + i, "");
+        else if (hint) s_labels[i] = make_caption(parent, ID_T_LBL_BASE + i, "");
+        else s_labels[i] = make_static(parent, ID_T_LBL_BASE + i, "");
+    }
     s_active = make_combo(parent, ID_T_ACTIVE, false);
     s_exp_file = make_edit(parent, ID_T_EXP_FILE);
-    s_exp_browse = make_button(parent, ID_T_EXP_BROWSE, "");
+    s_exp_browse = make_button_style(parent, ID_T_EXP_BROWSE, "", fl::BtnStyle::Secondary);
     s_exp_vhd = make_check(parent, ID_T_EXP_VHD, "");
-    s_exp_btn = make_button(parent, ID_T_EXP_BTN, "");
+    s_exp_btn = make_button_style(parent, ID_T_EXP_BTN, "", fl::BtnStyle::Primary);
     s_imp_distro = make_edit(parent, ID_T_IMP_DISTRO);
     s_imp_loc = make_edit(parent, ID_T_IMP_LOC);
-    s_imp_loc_browse = make_button(parent, ID_T_IMP_LOC_BROWSE, "");
+    s_imp_loc_browse = make_button_style(parent, ID_T_IMP_LOC_BROWSE, "", fl::BtnStyle::Secondary);
     s_imp_file = make_edit(parent, ID_T_IMP_FILE);
-    s_imp_file_browse = make_button(parent, ID_T_IMP_FILE_BROWSE, "");
+    s_imp_file_browse = make_button_style(parent, ID_T_IMP_FILE_BROWSE, "", fl::BtnStyle::Secondary);
     s_imp_vhd = make_check(parent, ID_T_IMP_VHD, "");
     s_imp_version = make_combo(parent, ID_T_IMP_VERSION, false);
-    s_imp_btn = make_button(parent, ID_T_IMP_BTN, "");
+    s_imp_btn = make_button_style(parent, ID_T_IMP_BTN, "", fl::BtnStyle::Primary);
     s_inp_distro = make_edit(parent, ID_T_INP_DISTRO);
     s_inp_file = make_edit(parent, ID_T_INP_FILE);
-    s_inp_file_browse = make_button(parent, ID_T_INP_FILE_BROWSE, "");
-    s_inp_btn = make_button(parent, ID_T_INP_BTN, "");
+    s_inp_file_browse = make_button_style(parent, ID_T_INP_FILE_BROWSE, "", fl::BtnStyle::Secondary);
+    s_inp_btn = make_button_style(parent, ID_T_INP_BTN, "", fl::BtnStyle::Primary);
     s_mng_loc = make_edit(parent, ID_T_MNG_LOC);
-    s_mng_loc_browse = make_button(parent, ID_T_MNG_LOC_BROWSE, "");
-    s_mng_move_btn = make_button(parent, ID_T_MNG_MOVE_BTN, "");
+    s_mng_loc_browse = make_button_style(parent, ID_T_MNG_LOC_BROWSE, "", fl::BtnStyle::Secondary);
+    s_mng_move_btn = make_button_style(parent, ID_T_MNG_MOVE_BTN, "", fl::BtnStyle::Primary);
     s_mng_user = make_edit(parent, ID_T_MNG_USER);
-    s_mng_user_btn = make_button(parent, ID_T_MNG_USER_BTN, "");
+    s_mng_user_btn = make_button_style(parent, ID_T_MNG_USER_BTN, "", fl::BtnStyle::Secondary);
     s_mng_sparse = make_check(parent, ID_T_MNG_SPARSE, "");
-    s_mng_sparse_btn = make_button(parent, ID_T_MNG_SPARSE_BTN, "");
+    s_mng_sparse_btn = make_button_style(parent, ID_T_MNG_SPARSE_BTN, "", fl::BtnStyle::Secondary);
     s_mng_resize = make_edit(parent, ID_T_MNG_RESIZE);
-    s_mng_resize_btn = make_button(parent, ID_T_MNG_RESIZE_BTN, "");
-    s_mng_compact = make_button(parent, ID_T_MNG_COMPACT, "");
+    s_mng_resize_btn = make_button_style(parent, ID_T_MNG_RESIZE_BTN, "", fl::BtnStyle::Secondary);
+    s_mng_compact = make_button_style(parent, ID_T_MNG_COMPACT, "", fl::BtnStyle::Danger);
 
     g_page_hooks[PAGE_TRANSFER].layout = layout;
     g_page_hooks[PAGE_TRANSFER].relocalize = relocalize;

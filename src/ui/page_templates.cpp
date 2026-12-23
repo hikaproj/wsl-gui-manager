@@ -112,21 +112,28 @@ void relocalize()
 
 void layout(const RECT& area)
 {
+    HWND host = g_app.hosts[PAGE_TEMPLATES];
     int x = area.left;
     int y = area.top;
-    int w = area.right - area.left;
-    int sw = S(240);
-    if (sw > w - S(220)) sw = w / 2;
-    MoveWindow(s_search, x, y, sw, S(24), TRUE);
-    MoveWindow(s_summary, x + sw + S(8), y + S(3), w - sw - S(8), S(20), TRUE);
-    std::vector<HWND> btns = {s_refresh, s_add_copy, s_add_ref, s_use, s_delete, s_open_folder};
-    int next_y = flow_buttons(g_app.hwnd, btns, x, y + S(32), x + w, S(28), S(6), S(6));
-    int hint_y = area.bottom - S(22);
-    MoveWindow(s_hint, x, hint_y, w, S(20), TRUE);
-    int list_y = next_y + S(8);
-    int list_h = hint_y - S(6) - list_y;
-    if (list_h < S(80)) list_h = S(80);
-    MoveWindow(s_list, x, list_y, w, list_h, TRUE);
+    int W = area.right - area.left;
+    int sw = fl::scale_px(280);
+    if (sw > W - fl::scale_px(180)) sw = W / 2;
+    MoveWindow(s_search, x, y, sw, fl::scale_px(32), TRUE);
+    MoveWindow(s_summary, x + sw + fl::scale_px(12), y + fl::scale_px(7), W - sw - fl::scale_px(12), fl::scale_px(20), TRUE);
+    y += fl::scale_px(32) + fl::scale_px(8);
+
+    std::vector<HWND> btns = {s_add_copy, s_add_ref, s_use, s_delete, s_open_folder, s_refresh};
+    y = flow_buttons(g_app.hwnd, btns, x, y, area.right, fl::scale_px(30), fl::scale_px(8), fl::scale_px(6));
+    y += fl::scale_px(8);
+
+    int hint_h = fl::scale_px(20);
+    int hint_y = area.bottom - hint_h;
+    int card_h = hint_y - fl::scale_px(6) - y;
+    if (card_h < fl::scale_px(120)) card_h = fl::scale_px(120);
+    fl::host_decor_card(host, x, y, W, card_h);
+    int lpad = fl::scale_px(10);
+    MoveWindow(s_list, x + lpad, y + lpad, W - lpad * 2, card_h - lpad * 2, TRUE);
+    MoveWindow(s_hint, x, hint_y, W, hint_h, TRUE);
 }
 
 void use_selected()
@@ -230,14 +237,14 @@ void templates_create()
 {
     HWND parent = g_app.hwnd;
     s_search = make_edit(parent, ID_P_SEARCH);
-    s_summary = make_static(parent, ID_P_SUMMARY, "");
-    s_refresh = make_button(parent, ID_P_REFRESH, "");
-    s_add_copy = make_button(parent, ID_P_ADD_COPY, "");
-    s_add_ref = make_button(parent, ID_P_ADD_REF, "");
-    s_use = make_button(parent, ID_P_USE, "");
-    s_delete = make_button(parent, ID_P_DELETE, "");
-    s_open_folder = make_button(parent, ID_P_OPEN_FOLDER, "");
-    s_hint = make_static(parent, ID_P_HINT, "");
+    s_summary = make_caption(parent, ID_P_SUMMARY, "");
+    s_refresh = make_button_style(parent, ID_P_REFRESH, "", fl::BtnStyle::Secondary);
+    s_add_copy = make_button_style(parent, ID_P_ADD_COPY, "", fl::BtnStyle::Primary);
+    s_add_ref = make_button_style(parent, ID_P_ADD_REF, "", fl::BtnStyle::Secondary);
+    s_use = make_button_style(parent, ID_P_USE, "", fl::BtnStyle::Secondary);
+    s_delete = make_button_style(parent, ID_P_DELETE, "", fl::BtnStyle::Secondary);
+    s_open_folder = make_button_style(parent, ID_P_OPEN_FOLDER, "", fl::BtnStyle::Secondary);
+    s_hint = make_caption(parent, ID_P_HINT, "");
     s_list = make_list(parent, ID_P_LIST);
 
     g_page_hooks[PAGE_TEMPLATES].layout = layout;

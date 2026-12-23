@@ -3,11 +3,20 @@
 WSL2 を管理するための軽量ネイティブ Windows デスクトップアプリです（C++17 / Win32 API のみ、Electron・WebView2・Qt・.NET 依存なし）。
 
 - 制作元: Hikaproj
-- バージョン: 1.0.0
+- バージョン: 1.1.0
 - ライセンス: MIT License
 - 言語: 日本語 / English / 简体中文 / 繁體中文 / 한국어 / Español / Français / Deutsch
 
 他の言語の README: [English](docs/i18n/README.en.md) / [简体中文](docs/i18n/README.zh-CN.md) / [繁體中文](docs/i18n/README.zh-TW.md) / [한국어](docs/i18n/README.ko.md) / [Español](docs/i18n/README.es.md) / [Français](docs/i18n/README.fr.md) / [Deutsch](docs/i18n/README.de.md)
+
+## v1.1.0 の新機能
+- **Fluent モダン UI**: 左サイドバー（ベクター線画アイコン・アクセントピル・ホバー）＋ ページ ヘッダー ＋ 角丸カード レイアウトに全面刷新。ダッシュボードは KPI サマリーカード（登録数 / 稼働中 / 停止中 / 既定 WSL バージョン）とリッチなディストリビューション カード行（状態ドット・既定 / WSL バージョン ピル・VHDX パスと容量・ターミナル / 起動・停止 / フォルダ / 詳細メニュー）
+- **テーマ**: ライト / ダークの自動追従（Windows の設定）＋ 設定画面・サイドバー・トレイ メニューから「システム / ライト / ダーク」を手動切替。DWM によるダーク タイトルバー、Windows 11 の角丸ウィンドウと Mica 背景リクエスト（非対応環境はフラット背景へフォールバック）、システム アクセント カラー対応
+- **Fluent コントロール**: カスタム描画のボタン（Primary / Secondary / Subtle / Danger）、トグル スイッチ、折りたたみ可能なドック型コマンド プレビュー & 実行ログ パネル（コピー / クリア / 展開・折りたたみ、実行中プログレス バー、色付き終了コード ピル）、スクロールバー付きページ
+- **インストーラー刷新**: 新規インストール / 更新（vX.Y.Z → v1.1.0）/ 再インストール（修復）を確認画面で表示。実行中の WSL GUI Manager（トレイ常駐含む）を安全に終了してから更新し、設定・テンプレートを保持。アンインストーラーは `QuietUninstallString`・実測 `EstimatedSize`・設定とログを削除するかの任意選択（既定は保持）に対応
+- **MSIX 資産**: `packaging/msix/AppxManifest.xml` とロゴ一式、`scripts/build-msix.ps1`（`makeappx.exe` 生成＋任意で自己署名）を追加。Windows の GitHub Actions で `.msix` を生成できます（未署名の `.msix` はダウンロード後に自己署名証明書の信頼導入または Store 署名が必要）
+- **CLI**: `--quit` で実行中のインスタンスを安全に終了
+- 設定ファイルの保存先は `%APPDATA%\WSL-GUI-Manager\settings.ini` に変更（v1.0.0 の `%APPDATA%\WSLGuiManager\app_settings.ini` は初回起動時に自動で引き継ぎ）
 
 ## 主な機能
 
@@ -59,7 +68,8 @@ WSL2 を管理するための軽量ネイティブ Windows デスクトップア
 - 任意の引数を `wsl.exe` に渡すカスタム コマンドランナー
 
 ### 8. アプリ設定と通知領域（トレイ）
-- 表示言語（8 言語）を即時切替
+- 表示言語（8 言語）を即時切替、テーマ（システムに従う / ライト / ダーク）
+- テーマは設定画面のほか、サイドバー下部のテーマ ボタンとトレイの右クリック メニューからも切替可能
 - テンプレート保存先、既定のインストール先、ターミナル アプリの選択
 - **通知領域（システムトレイ）常駐**: `Shell_NotifyIconW` を使用
   - 閉じる (X) または最小化でトレイに常駐（設定で切替可能、既定 ON）
@@ -93,16 +103,16 @@ WSL2 を管理するための軽量ネイティブ Windows デスクトップア
 ## 軽量性
 
 - 純 C++17 + Win32 API + Common Controls v6。追加のランタイム DLL は不要（静的リンク）
-- 配布 EXE は約 1.5 MB、インポート DLL は Windows 標準のもの（KERNEL32 / USER32 / GDI32 / COMCTL32 / SHELL32 / ADVAPI32 / comdlg32 / ole32 と UCRT）のみ
+- 配布 EXE は約 1.5 MB、インポート DLL は Windows 標準のもの（KERNEL32 / USER32 / GDI32 / COMCTL32 / SHELL32 / ADVAPI32 / comdlg32 / ole32 / gdiplus / UxTheme と UCRT）のみ
 - 待機時はトレイ常駐でもウィンドウ非表示時のみ 20 秒ごとに `wsl --list --verbose` を 1 回実行するだけ
 
 ## ダウンロードとインストール
 
 GitHub Releases から取得できます。
 
-- `WSL-GUI-Manager-Setup-1.0.0.exe`: インストーラー（8 言語 UI、MIT ライセンス表示、アンインストーラー付き、`%LOCALAPPDATA%\Programs\WSL GUI Manager` にインストール）
-- `WSL-GUI-Manager-Portable-1.0.0.zip`: ポータブル版（EXE + LICENSE + THIRD-PARTY-NOTICES + README）
-- `WSL-GUI-Manager-Source-1.0.0.zip`: ソース一式
+- `WSL-GUI-Manager-Setup-1.1.0.exe`: インストーラー（8 言語 UI、MIT ライセンス表示、アンインストーラー付き、`%LOCALAPPDATA%\Programs\WSL GUI Manager` にインストール）
+- `WSL-GUI-Manager-Portable-1.1.0.zip`: ポータブル版（EXE + LICENSE + THIRD-PARTY-NOTICES + README）
+- `WSL-GUI-Manager-Source-1.1.0.zip`: ソース一式
 
 要件: Windows 10 バージョン 2004 (ビルド 19041) 以降または Windows 11（x64）、WSL2。
 

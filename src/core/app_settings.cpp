@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Hikaproj - MIT License
 #include "app_settings.h"
 #include "text_codec.h"
+#include "theme.h"
 
 #include <filesystem>
 #include <fstream>
@@ -34,6 +35,7 @@ AppSettings default_settings(const std::string& user_home)
     s.start_minimized = false;
     s.show_tray_notifications = true;
     s.confirm_destructive = true;
+    s.theme = "system";
     return s;
 }
 
@@ -63,6 +65,7 @@ std::string serialize_settings(const AppSettings& s)
     out += "start_minimized=" + bool_str(s.start_minimized) + "\n";
     out += "show_tray_notifications=" + bool_str(s.show_tray_notifications) + "\n";
     out += "confirm_destructive=" + bool_str(s.confirm_destructive) + "\n";
+    out += "theme=" + wsltheme::normalize_mode(s.theme) + "\n";
     return out;
 }
 
@@ -90,6 +93,7 @@ AppSettings parse_settings(const std::string& input, const AppSettings& defaults
         else if (key == "start_minimized") s.start_minimized = parse_bool(val, s.start_minimized);
         else if (key == "show_tray_notifications") s.show_tray_notifications = parse_bool(val, s.show_tray_notifications);
         else if (key == "confirm_destructive") s.confirm_destructive = parse_bool(val, s.confirm_destructive);
+        else if (key == "theme") s.theme = wsltheme::normalize_mode(val);
     }
     return s;
 }

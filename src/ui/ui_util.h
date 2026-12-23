@@ -1,4 +1,4 @@
-// WSL GUI Manager - Win32 UI utility helpers
+// WSL GUI Manager - Win32 UI utility helpers (Fluent themed controls)
 // Copyright (c) 2026 Hikaproj - MIT License
 #pragma once
 
@@ -11,6 +11,8 @@
 
 #include <string>
 #include <vector>
+
+#include "fluent.h"
 
 // UTF-8 <-> UTF-16 conversion
 std::wstring widen(const std::string& s);
@@ -25,9 +27,17 @@ void set_text_w(HWND h, const std::wstring& text);
 // DPI scaled pixel
 int S(int px);
 
+// Parent used by control factories while a page is being built (the page host),
+// or the main window outside page creation.
+extern HWND g_build_parent;
+
 // Control factories (registered into the page currently being built)
 HWND make_static(HWND parent, int id, const std::string& text, bool bold = false);
+HWND make_section(HWND parent, int id, const std::string& text);
+HWND make_caption(HWND parent, int id, const std::string& text);
+HWND make_heading(HWND parent, int id, const std::string& text);
 HWND make_button(HWND parent, int id, const std::string& text, int style = BS_PUSHBUTTON);
+HWND make_button_style(HWND parent, int id, const std::string& text, fl::BtnStyle style);
 HWND make_check(HWND parent, int id, const std::string& text);
 HWND make_edit(HWND parent, int id, const std::string& text = std::string(), bool multiline = false,
                bool readonly = false, bool mono = false);
