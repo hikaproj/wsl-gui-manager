@@ -348,8 +348,18 @@ bool add_reference(const std::string& store_dir, const std::string& external_fil
 bool remove(const std::string& store_dir, const std::string& full_path, std::string* error)
 {
     std::vector<std::string> refs = load_references(store_dir);
+    std::error_code cmp_ec;
+    fs::path target_cmp = fs::weakly_canonical(fs::u8path(full_path), cmp_ec);
+    if (cmp_ec) target_cmp = fs::u8path(full_path).lexically_normal();
     for (size_t i = 0; i < refs.size(); ++i) {
-        if (refs[i] == full_path) {
+        bool match = (refs[i] == full_path);
+        if (!match) {
+            std::error_code ref_ec;
+            fs::path ref_cmp = fs::weakly_canonical(fs::u8path(refs[i]), ref_ec);
+            if (ref_ec) ref_cmp = fs::u8path(refs[i]).lexically_normal();
+            match = (ref_cmp == target_cmp);
+        }
+        if (match) {
             refs.erase(refs.begin() + static_cast<long>(i));
             return write_ref_lines(store_dir, refs, error);
         }
