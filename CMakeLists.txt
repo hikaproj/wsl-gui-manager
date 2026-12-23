@@ -67,7 +67,9 @@ if(WIN32)
   target_link_libraries(WSLGuiManager PRIVATE wslgm_core comctl32 shell32 shlwapi advapi32 ole32 oleaut32 uuid comdlg32 gdi32 user32 gdiplus dwmapi uxtheme)
   if(MSVC)
     target_compile_options(WSLGuiManager PRIVATE /utf-8 /W3)
-    target_link_options(WSLGuiManager PRIVATE /SUBSYSTEM:WINDOWS)
+    # The manifest (PerMonitorV2, common controls v6, supportedOS) is embedded from app.rc.
+    # Disable the linker's default manifest so CVTRES does not see a duplicate MANIFEST resource.
+    target_link_options(WSLGuiManager PRIVATE /SUBSYSTEM:WINDOWS /MANIFEST:NO)
   else()
     target_compile_options(WSLGuiManager PRIVATE -Wall -Wextra -Wno-unused-parameter)
     target_link_options(WSLGuiManager PRIVATE -municode -mwindows -static -static-libgcc -static-libstdc++ $<$<CONFIG:Release>:-s>)
