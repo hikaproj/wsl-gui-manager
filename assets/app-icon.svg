@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="WSL GUI Manager">
+  <title>WSL GUI Manager</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1F2A3C"/>
+      <stop offset="1" stop-color="#0A101C"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4B5F7D" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#1E293B" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#22D3EE"/>
+      <stop offset="0.5" stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#C084FC"/>
+    </linearGradient>
+    <linearGradient id="prompt" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22D3EE"/>
+      <stop offset="0.58" stop-color="#818CF8"/>
+      <stop offset="1" stop-color="#C084FC"/>
+    </linearGradient>
+    <linearGradient id="pane" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#67E8F9"/>
+      <stop offset="1" stop-color="#818CF8"/>
+    </linearGradient>
+    <clipPath id="clip">
+      <rect x="8" y="8" width="240" height="240" rx="54"/>
+    </clipPath>
+  </defs>
+
+  <!-- Rounded slate tile -->
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#bg)"/>
+
+  <!-- Subtle blueprint grid, clipped to the tile -->
+  <g clip-path="url(#clip)" stroke="#64748B" stroke-opacity="0.20" stroke-width="1.5">
+    <path d="M8 72 H248"/>
+    <path d="M8 120 H248"/>
+    <path d="M8 168 H248"/>
+    <path d="M8 216 H248"/>
+    <path d="M72 8 V248"/>
+    <path d="M120 8 V248"/>
+    <path d="M168 8 V248"/>
+    <path d="M216 8 V248"/>
+  </g>
+
+  <!-- Soft highlight along the top edge -->
+  <rect x="8" y="8" width="240" height="120" rx="54" fill="#FFFFFF" fill-opacity="0.035" clip-path="url(#clip)"/>
+  <rect x="9" y="9" width="238" height="238" rx="53" fill="none" stroke="url(#edge)" stroke-width="2"/>
+
+  <!-- WSL2 connection arc (open on the top-right) -->
+  <circle cx="128" cy="128" r="104" fill="none" stroke="url(#accent)" stroke-width="5"
+          stroke-linecap="round" stroke-dasharray="381 273" transform="rotate(60 128 128)" opacity="0.72"/>
+  <circle cx="61" cy="181" r="6.5" fill="#22D3EE"/>
+  <circle cx="181" cy="61" r="5" fill="#C084FC" opacity="0.9"/>
+
+  <!-- Layered window panes (top-right) -->
+  <g fill="url(#pane)">
+    <rect x="156" y="44" width="17" height="17" rx="4.5" opacity="0.95"/>
+    <rect x="177" y="44" width="17" height="17" rx="4.5" opacity="0.75"/>
+    <rect x="156" y="65" width="17" height="17" rx="4.5" opacity="0.75"/>
+    <rect x="177" y="65" width="17" height="17" rx="4.5" opacity="0.55"/>
+  </g>
+
+  <!-- Terminal prompt: chevron and underline -->
+  <path d="M80 92 L120 130 L80 168" fill="none" stroke="url(#prompt)" stroke-width="18"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M138 160 H184" fill="none" stroke="url(#prompt)" stroke-width="18" stroke-linecap="round"/>
+</svg>

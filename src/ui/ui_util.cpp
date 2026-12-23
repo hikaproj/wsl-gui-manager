@@ -1,0 +1,566 @@
+// WSL GUI Manager - Win32 UI utility helpers
+// Copyright (c) 2026 Hikaproj - MIT License
+#include "ui_util.h"
+#include "app.h"
+
+#include <shlobj.h>
+#include <commdlg.h>
+
+int g_building_page = -1;
+
+std::wstring widen(const std::string& s)
+{
+    if (s.empty()) return std::wstring();
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    if (n <= 0) return std::wstring();
+    std::wstring out(static_cast<size_t>(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), &out[0], n);
+    return out;
+}
+
+std::string narrow(const std::wstring& w)
+{
+    if (w.empty()) return std::string();
+    int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+    if (n <= 0) return std::string();
+    std::string out(static_cast<size_t>(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), &out[0], n, nullptr, nullptr);
+    return out;
+}
+
+std::wstring get_window_text_w(HWND h)
+{
+    int len = GetWindowTextLengthW(h);
+    if (len <= 0) return std::wstring();
+    std::wstring buf(static_cast<size_t>(len) + 1, L'\0');
+    int got = GetWindowTextW(h, &buf[0], len + 1);
+    buf.resize(static_cast<size_t>(got > 0 ? got : 0));
+    return buf;
+}
+
+std::string get_text(HWND h)
+{
+    return narrow(get_window_text_w(h));
+}
+
+void set_text(HWND h, const std::string& utf8)
+{
+    if (h) SetWindowTextW(h, widen(utf8).c_str());
+}
+
+void set_text_w(HWND h, const std::wstring& text)
+{
+    if (h) SetWindowTextW(h, text.c_str());
+}
+
+int S(int px)
+{
+    return MulDiv(px, g_app.dpi, 96);
+}
+
+static HWND register_created(HWND h)
+{
+    if (g_building_page >= 0 && h) {
+        register_page_control(h, g_building_page);
+    }
+    return h;
+}
+
+HWND make_static(HWND parent, int id, const std::string& text, bool bold)
+{
+    HWND h = CreateWindowExW(0, L"STATIC", widen(text).c_str(), WS_CHILD | WS_VISIBLE | SS_LEFT,
+                             0, 0, 10, 10, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_app.inst, nullptr);
+    if (bold && h) {
+        SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontBold), TRUE);
+    }
+    return register_created(h);
+}
+
+HWND make_button(HWND parent, int id, const std::string& text, int style)
+{
+    HWND h = CreateWindowExW(0, L"BUTTON", widen(text).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | style,
+                             0, 0, 10, 10, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_app.inst, nullptr);
+    return register_created(h);
+}
+
+HWND make_check(HWND parent, int id, const std::string& text)
+{
+    HWND h = CreateWindowExW(0, L"BUTTON", widen(text).c_str(),
+                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+                             0, 0, 10, 10, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_app.inst, nullptr);
+    return register_created(h);
+}
+
+HWND make_edit(HWND parent, int id, const std::string& text, bool multiline, bool readonly, bool mono)
+{
+    DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL;
+    if (multiline) {
+        style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL;
+    }
+    if (readonly) {
+        style |= ES_READONLY;
+    }
+    HWND h = CreateWindowExW(0, L"EDIT", widen(text).c_str(), style, 0, 0, 10, 10, parent,
+                             reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_app.inst, nullptr);
+    if (h && mono) {
+        SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontMono), TRUE);
+        SetPropW(h, L"wslgm_mono", reinterpret_cast<HANDLE>(1));
+    }
+    return register_created(h);
+}
+
+HWND make_combo(HWND parent, int id, bool editable)
+{
+    DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST;
+    if (editable) {
+        style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWN | CBS_AUTOHSCROLL;
+    }
+    HWND h = CreateWindowExW(0, L"COMBOBOX", L"", style, 0, 0, 10, 200, parent,
+                             reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_app.inst, nullptr);
+    return register_created(h);
+}
+
+HWND make_list(HWND parent, int id)
+{
+    HWND h = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
+                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL,
+                             0, 0, 10, 10, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_app.inst, nullptr);
+    if (h) {
+        ListView_SetExtendedListViewStyle(h, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_INFOTIP);
+    }
+    return register_created(h);
+}
+
+void lv_set_columns(HWND lv, const std::vector<std::pair<std::string, int>>& cols)
+{
+    if (!lv) return;
+    ListView_DeleteAllItems(lv);
+    while (ListView_DeleteColumn(lv, 0)) {
+    }
+    for (size_t i = 0; i < cols.size(); ++i) {
+        std::wstring title = widen(cols[i].first);
+        LVCOLUMNW col{};
+        col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
+        col.cx = S(cols[i].second);
+        col.pszText = &title[0];
+        col.iSubItem = static_cast<int>(i);
+        SendMessageW(lv, LVM_INSERTCOLUMNW, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(&col));
+    }
+}
+
+void lv_clear(HWND lv)
+{
+    if (lv) ListView_DeleteAllItems(lv);
+}
+
+int lv_add_row(HWND lv, const std::vector<std::string>& cols, LPARAM data)
+{
+    if (!lv || cols.empty()) return -1;
+    std::wstring first = widen(cols[0]);
+    LVITEMW item{};
+    item.mask = LVIF_TEXT | LVIF_PARAM;
+    item.iItem = ListView_GetItemCount(lv);
+    item.iSubItem = 0;
+    item.pszText = &first[0];
+    item.lParam = data;
+    int idx = static_cast<int>(SendMessageW(lv, LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&item)));
+    for (size_t c = 1; c < cols.size(); ++c) {
+        std::wstring text = widen(cols[c]);
+        LVITEMW sub{};
+        sub.iSubItem = static_cast<int>(c);
+        sub.pszText = &text[0];
+        SendMessageW(lv, LVM_SETITEMTEXTW, static_cast<WPARAM>(idx), reinterpret_cast<LPARAM>(&sub));
+    }
+    return idx;
+}
+
+int lv_selected(HWND lv)
+{
+    if (!lv) return -1;
+    return ListView_GetNextItem(lv, -1, LVNI_SELECTED);
+}
+
+void lv_ensure_visible(HWND lv, int index)
+{
+    if (lv && index >= 0) ListView_EnsureVisible(lv, index, FALSE);
+}
+
+void lv_set_columns_widths(HWND lv, const std::vector<int>& widths)
+{
+    if (!lv) return;
+    for (size_t i = 0; i < widths.size(); ++i) {
+        ListView_SetColumnWidth(lv, static_cast<int>(i), S(widths[i]));
+    }
+}
+
+void combo_reset(HWND combo)
+{
+    if (combo) SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+}
+
+void combo_add(HWND combo, const std::string& utf8)
+{
+    if (combo) SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(widen(utf8).c_str()));
+}
+
+void combo_set(HWND combo, const std::string& utf8)
+{
+    if (!combo) return;
+    int idx = static_cast<int>(SendMessageW(combo, CB_FINDSTRINGEXACT, static_cast<WPARAM>(-1),
+                                             reinterpret_cast<LPARAM>(widen(utf8).c_str())));
+    if (idx == CB_ERR) {
+        combo_add(combo, utf8);
+        idx = static_cast<int>(SendMessageW(combo, CB_GETCOUNT, 0, 0)) - 1;
+    }
+    SendMessageW(combo, CB_SETCURSEL, static_cast<WPARAM>(idx), 0);
+}
+
+int combo_selected(HWND combo)
+{
+    if (!combo) return -1;
+    LRESULT r = SendMessageW(combo, CB_GETCURSEL, 0, 0);
+    return r == CB_ERR ? -1 : static_cast<int>(r);
+}
+
+void combo_set_index(HWND combo, int idx)
+{
+    if (combo && idx >= 0) SendMessageW(combo, CB_SETCURSEL, static_cast<WPARAM>(idx), 0);
+}
+
+std::string combo_text(HWND combo)
+{
+    if (!combo) return std::string();
+    int len = GetWindowTextLengthW(combo);
+    if (len <= 0) {
+        int idx = combo_selected(combo);
+        if (idx < 0) return std::string();
+        len = static_cast<int>(SendMessageW(combo, CB_GETLBTEXTLEN, static_cast<WPARAM>(idx), 0));
+        if (len <= 0) return std::string();
+        std::wstring buf(static_cast<size_t>(len) + 1, L'\0');
+        SendMessageW(combo, CB_GETLBTEXT, static_cast<WPARAM>(idx), reinterpret_cast<LPARAM>(&buf[0]));
+        return narrow(buf.c_str());
+    }
+    std::wstring buf(static_cast<size_t>(len) + 1, L'\0');
+    GetWindowTextW(combo, &buf[0], len + 1);
+    return narrow(buf.c_str());
+}
+
+static std::wstring build_filter_w(const std::string& utf8_pairs)
+{
+    std::wstring wf = widen(utf8_pairs);
+    for (wchar_t& c : wf) {
+        if (c == L'|') c = L'\0';
+    }
+    wf.push_back(L'\0');
+    wf.push_back(L'\0');
+    return wf;
+}
+
+bool open_file_dialog(HWND owner, const std::string& filter_pairs, const std::string& title, std::string* out_path,
+                      const std::string& initial_dir)
+{
+    if (!out_path) return false;
+    std::wstring filter = build_filter_w(filter_pairs);
+    std::wstring buf(32768, L'\0');
+    if (!initial_dir.empty()) {
+        std::wstring init = widen(initial_dir);
+        wcsncpy(&buf[0], init.c_str(), buf.size() - 1);
+    }
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = owner;
+    ofn.lpstrFilter = filter.c_str();
+    ofn.nFilterIndex = 1;
+    ofn.lpstrFile = &buf[0];
+    ofn.nMaxFile = static_cast<DWORD>(buf.size());
+    std::wstring title_w = widen(title);
+    ofn.lpstrTitle = title_w.empty() ? nullptr : title_w.c_str();
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
+    if (!GetOpenFileNameW(&ofn)) return false;
+    *out_path = narrow(buf.c_str());
+    return true;
+}
+
+bool save_file_dialog(HWND owner, const std::string& filter_pairs, const std::string& title, const std::string& default_name,
+                      const std::string& default_ext, std::string* out_path)
+{
+    if (!out_path) return false;
+    std::wstring filter = build_filter_w(filter_pairs);
+    std::wstring buf(32768, L'\0');
+    if (!default_name.empty()) {
+        std::wstring dn = widen(default_name);
+        wcsncpy(&buf[0], dn.c_str(), buf.size() - 1);
+    }
+    std::wstring defext = widen(default_ext);
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = owner;
+    ofn.lpstrFilter = filter.c_str();
+    ofn.nFilterIndex = 1;
+    ofn.lpstrFile = &buf[0];
+    ofn.nMaxFile = static_cast<DWORD>(buf.size());
+    std::wstring title_w = widen(title);
+    ofn.lpstrTitle = title_w.empty() ? nullptr : title_w.c_str();
+    ofn.lpstrDefExt = default_ext.empty() ? nullptr : defext.c_str();
+    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
+    if (!GetSaveFileNameW(&ofn)) return false;
+    *out_path = narrow(buf.c_str());
+    return true;
+}
+
+bool browse_folder(HWND owner, const std::string& title, std::string* out_path)
+{
+    if (!out_path) return false;
+    std::wstring title_w = widen(title);
+    BROWSEINFOW bi{};
+    bi.hwndOwner = owner;
+    bi.lpszTitle = title_w.c_str();
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_USENEWUI;
+    PIDLIST_ABSOLUTE pidl = SHBrowseForFolderW(&bi);
+    if (!pidl) return false;
+    wchar_t path[MAX_PATH] = {0};
+    bool ok = SHGetPathFromIDListW(pidl, path) != FALSE;
+    CoTaskMemFree(pidl);
+    if (!ok) return false;
+    *out_path = narrow(path);
+    return true;
+}
+
+void set_clipboard_text(const std::string& utf8)
+{
+    if (!OpenClipboard(g_app.hwnd)) return;
+    EmptyClipboard();
+    std::wstring wtext = widen(utf8);
+    size_t bytes = (wtext.size() + 1) * sizeof(wchar_t);
+    HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+    if (mem) {
+        void* p = GlobalLock(mem);
+        if (p) {
+            memcpy(p, wtext.c_str(), bytes);
+            GlobalUnlock(mem);
+            SetClipboardData(CF_UNICODETEXT, mem);
+        } else {
+            GlobalFree(mem);
+        }
+    }
+    CloseClipboard();
+}
+
+void open_in_explorer(const std::string& path)
+{
+    ShellExecuteW(nullptr, L"open", widen(path).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+void open_wsl_explorer(const std::string& distro)
+{
+    std::wstring arg = L"\"\\\\wsl.localhost\\" + widen(distro) + L"\"";
+    HINSTANCE r = ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+    if (reinterpret_cast<INT_PTR>(r) <= 32) {
+        std::wstring arg2 = L"\"\\\\wsl$\\" + widen(distro) + L"\"";
+        ShellExecuteW(nullptr, L"open", L"explorer.exe", arg2.c_str(), nullptr, SW_SHOWNORMAL);
+    }
+}
+
+void msg_info(HWND parent, const std::string& text, const std::string& title)
+{
+    MessageBoxW(parent, widen(text).c_str(), widen(title).c_str(), MB_OK | MB_ICONINFORMATION);
+}
+
+void msg_error(HWND parent, const std::string& text, const std::string& title)
+{
+    MessageBoxW(parent, widen(text).c_str(), widen(title).c_str(), MB_OK | MB_ICONERROR);
+}
+
+bool confirm_box(HWND parent, const std::string& text, const std::string& title)
+{
+    return MessageBoxW(parent, widen(text).c_str(), widen(title).c_str(), MB_YESNO | MB_ICONQUESTION) == IDYES;
+}
+
+int measure_text_width(HWND hwnd, const std::string& utf8, HFONT font)
+{
+    std::wstring wtext = widen(utf8);
+    HDC dc = GetDC(hwnd);
+    if (!dc) return S(80);
+    HGDIOBJ old = font ? SelectObject(dc, font) : nullptr;
+    SIZE sz{};
+    GetTextExtentPoint32W(dc, wtext.c_str(), static_cast<int>(wtext.size()), &sz);
+    if (old) SelectObject(dc, old);
+    ReleaseDC(hwnd, dc);
+    return sz.cx;
+}
+
+int flow_buttons(HWND parent, const std::vector<HWND>& buttons, int x, int y, int max_x, int row_h, int gap_x, int gap_y)
+{
+    int cx = x;
+    int cy = y;
+    bool any_in_row = false;
+    for (HWND b : buttons) {
+        if (!b) continue;
+        std::wstring label = get_window_text_w(b);
+        int text_w = measure_text_width(parent, narrow(label), g_app.font);
+        int bw = text_w + S(24);
+        if (bw < S(76)) bw = S(76);
+        if (any_in_row && cx + bw > max_x) {
+            cx = x;
+            cy += row_h + gap_y;
+            any_in_row = false;
+        }
+        MoveWindow(b, cx, cy, bw, row_h, TRUE);
+        cx += bw + gap_x;
+        any_in_row = true;
+    }
+    return cy + row_h;
+}
+
+// ---------------------------------------------------------------------------
+// Modal input prompt
+namespace {
+
+struct PromptState {
+    std::string label;
+    std::string value;
+    bool accepted = false;
+    bool done = false;
+    HFONT font = nullptr;
+    HWND edit = nullptr;
+    HWND ok = nullptr;
+    HWND cancel = nullptr;
+    HWND label_w = nullptr;
+};
+
+LRESULT CALLBACK prompt_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    PromptState* st = reinterpret_cast<PromptState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    switch (msg) {
+    case WM_CREATE: {
+        CREATESTRUCTW* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
+        st = reinterpret_cast<PromptState*>(cs->lpCreateParams);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
+        RECT rc{};
+        GetClientRect(hwnd, &rc);
+        int pad = S(14);
+        st->label_w = CreateWindowExW(0, L"STATIC", widen(st->label).c_str(), WS_CHILD | WS_VISIBLE,
+                                      pad, pad, rc.right - pad * 2, S(40), hwnd, nullptr, g_app.inst, nullptr);
+        st->edit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", widen(st->value).c_str(),
+                                   WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+                                   pad, pad + S(34), rc.right - pad * 2, S(26), hwnd,
+                                   reinterpret_cast<HMENU>(101), g_app.inst, nullptr);
+        int bw = S(84);
+        int by = rc.bottom - pad - S(28);
+        st->ok = CreateWindowExW(0, L"BUTTON", widen(i18n::tr(g_app.lang, "btn.ok")).c_str(),
+                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
+                                 rc.right - pad - bw * 2 - S(8), by, bw, S(28), hwnd,
+                                 reinterpret_cast<HMENU>(IDOK), g_app.inst, nullptr);
+        st->cancel = CreateWindowExW(0, L"BUTTON", widen(i18n::tr(g_app.lang, "btn.cancel")).c_str(),
+                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                                     rc.right - pad - bw, by, bw, S(28), hwnd,
+                                     reinterpret_cast<HMENU>(IDCANCEL), g_app.inst, nullptr);
+        HFONT f = g_app.font;
+        for (HWND c : {st->label_w, st->edit, st->ok, st->cancel}) {
+            if (c && f) SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(f), TRUE);
+        }
+        SetFocus(st->edit);
+        SendMessageW(st->edit, EM_SETSEL, 0, -1);
+        return 0;
+    }
+    case WM_COMMAND: {
+        int id = LOWORD(wp);
+        if (id == IDOK && st) {
+            wchar_t buf[4096] = {0};
+            GetWindowTextW(st->edit, buf, 4095);
+            st->value = narrow(buf);
+            st->accepted = true;
+            st->done = true;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        if (id == IDCANCEL && st) {
+            st->accepted = false;
+            st->done = true;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        break;
+    }
+    case WM_KEYDOWN:
+        if (wp == VK_ESCAPE && st) {
+            st->accepted = false;
+            st->done = true;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        if (wp == VK_RETURN && st) {
+            wchar_t buf[4096] = {0};
+            GetWindowTextW(st->edit, buf, 4095);
+            st->value = narrow(buf);
+            st->accepted = true;
+            st->done = true;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        break;
+    case WM_CLOSE:
+        if (st) {
+            st->accepted = false;
+            st->done = true;
+        }
+        DestroyWindow(hwnd);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+} // namespace
+
+bool prompt_input(HWND parent, const std::string& title, const std::string& label, std::string* value)
+{
+    if (!value) return false;
+    static bool registered = false;
+    const wchar_t* cls = L"WSLGuiPromptWindow";
+    if (!registered) {
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = prompt_proc;
+        wc.hInstance = g_app.inst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+        wc.lpszClassName = cls;
+        RegisterClassExW(&wc);
+        registered = true;
+    }
+    PromptState st;
+    st.label = label;
+    st.value = *value;
+    int wpx = S(430);
+    int hpx = S(168);
+    RECT prc{};
+    if (parent) GetWindowRect(parent, &prc);
+    int x = parent ? prc.left + ((prc.right - prc.left) - wpx) / 2 : CW_USEDEFAULT;
+    int y = parent ? prc.top + ((prc.bottom - prc.top) - hpx) / 2 : CW_USEDEFAULT;
+    HWND hwnd = CreateWindowExW(WS_EX_DLGMODALFRAME, cls, widen(title).c_str(),
+                                WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, wpx, hpx, parent, nullptr, g_app.inst, &st);
+    if (!hwnd) return false;
+    if (parent) EnableWindow(parent, FALSE);
+    ShowWindow(hwnd, SW_SHOW);
+    UpdateWindow(hwnd);
+    MSG msg{};
+    while (IsWindow(hwnd) && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (msg.message == WM_KEYDOWN && (msg.wParam == VK_RETURN || msg.wParam == VK_ESCAPE)) {
+            SendMessageW(hwnd, WM_COMMAND, msg.wParam == VK_RETURN ? IDOK : IDCANCEL, 0);
+            continue;
+        }
+        if (!IsDialogMessageW(hwnd, &msg)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    if (parent) {
+        EnableWindow(parent, TRUE);
+        SetForegroundWindow(parent);
+    }
+    if (st.accepted) {
+        *value = st.value;
+        return true;
+    }
+    return false;
+}

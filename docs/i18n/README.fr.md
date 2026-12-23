@@ -1,0 +1,64 @@
+# WSL GUI Manager (Français)
+
+Application de bureau Windows native et légère pour gérer WSL2. Écrite uniquement en C++17 et API Win32 (sans Electron, WebView2, Qt ni .NET).
+
+- Éditeur : Hikaproj
+- Version : 1.0.0
+- Licence : MIT License
+- Langues : 日本語 / English / 简体中文 / 繁體中文 / 한국어 / Español / Français / Deutsch
+
+## Fonctions
+
+- **Tableau de bord** : distributions installées avec état, version WSL, marque de distribution par défaut, emplacement du VHDX et taille du disque ; recherche instantanée ; Démarrer / Arrêter (`--terminate`) / Redémarrer / Tout arrêter (`--shutdown`) / Définir par défaut (`--set-default`) / Déplacer (`--manage --move`) / Désinscrire (`--unregister`) / Changer la version WSL (`--set-version`) ; boîte de dialogue Ouvrir un terminal (application de terminal, `--user`, `--cd`, `--shell-type`, `--exec`, `--system`) et ouverture de `\\wsl.localhost\<Distribution>` dans l'Explorateur.
+- **Installer** : liste `wsl --list --online` avec recherche et toutes les options de `wsl --install` (`--distribution`, `--name`, `--location`, `--from-file`, `--version`, `--vhd-size`, `--fixed-vhd`, `--web-download`, `--no-launch`, `--no-distribution`, `--enable-wsl1`, `--inbox`, ainsi que le `--install` de base pour un système sans WSL). L'aperçu de la commande se met à jour en direct ; copie ou exécution immédiate.
+- **Importer / Exporter / Gérer** : `--export` (tar ou `--vhd`), `--import` (`--vhd`, `--version`), `--import-in-place` et `--manage` (`--move`, `--set-sparse`, `--set-default-user`, `--resize`). Inclut un assistant de compactage de VHDX qui génère un script PowerShell élevé (`Optimize-VHD -Mode Full`, ou `diskpart compact vdisk` en secours).
+- **Modèles** : parcourir, rechercher, ajouter par copie ou référencer, et supprimer les modèles téléchargés (`.tar`, `.tar.gz`, `.tgz`, `.tar.xz`, `.txz`, `.tar.zst`, `.wsl`, `.vhdx`). Utiliser un modèle pré-remplit l'écran Importer ou Installer.
+- **Monter disque / VHD** : toutes les options de `wsl --mount` (`--vhd`, `--bare`, `--type`, `--options`, `--partition`, `--name`), `wsl --unmount` (chemin précis ou tout) et liste des disques physiques.
+- **Éditeur de configuration** : édition par formulaire des 42 clés de `.wslconfig` (`[wsl2]`, `[general]`, `[experimental]`) et des 19 clés de `wsl.conf` (`[automount]`, `[network]`, `[interop]`, `[user]`, `[boot]`, `[gpu]`, `[time]`) avec descriptions en 8 langues, validation, valeurs par défaut, mentions Windows 11, aperçu du fichier brut et sauvegarde `.bak` avant l'enregistrement. Les commentaires et clés inconnues sont conservés.
+- **Système** : `wsl --status`, `--version`, `--help`, `--update` (`--pre-release`, `--web-download`), `--set-default-version`, `--shutdown`, `--system`, `--debug-shell`, `hostname -I` et un exécuteur de commandes pour des arguments `wsl.exe` arbitraires.
+- **Paramètres de l'application et zone de notification (barre d'état)** :
+  - Changement immédiat de la langue (8 langues).
+  - Dossier des modèles, emplacement d'installation par défaut et application de terminal.
+  - Résidence dans la zone de notification via `Shell_NotifyIconW` : la fermeture (X) ou la réduction garde l'application dans la barre d'état (activé par défaut, désactivable), avec une bulle discrète une fois par session.
+  - Clic gauche ou double-clic sur l'icône pour restaurer la fenêtre.
+  - Menu contextuel natif localisé : Ouvrir la fenêtre, sous-menu par distribution (Ouvrir un terminal, Démarrer, Arrêter, Ouvrir dans l'Explorateur), Tout arrêter, Modèles, Paramètres, Quitter.
+  - Pastille d'état sur l'icône : verte si une distribution est en cours, grise si toutes sont arrêtées.
+  - Icône restaurée automatiquement après un redémarrage de l'Explorateur (`TaskbarCreated`).
+  - **Démarrage avec Windows** : écrit `"WSL GUI Manager.exe" --tray` dans `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (sans droits d'administrateur), disponible dans les Paramètres et comme composant du programme d'installation.
+  - **Instance unique** via le mutex `Local\WSLGuiManager.SingleInstance` ; un second lancement restaure la fenêtre existante (sortie silencieuse avec `--tray`).
+  - Prise en charge DPI Per-Monitor V2.
+
+## Ligne de commande
+
+| Argument | Description |
+| --- | --- |
+| `--tray` | Démarrer caché dans la zone de notification |
+| `--minimized` | Démarrer réduit dans la barre d'état |
+| `--distro <nom>` | Présélectionner une distribution au démarrage |
+| `--version` | Afficher la version |
+| `--help` | Afficher l'aide |
+
+## Icônes
+
+`assets/app-icon.svg` est le design vectoriel original (tuile ardoise arrondie, grille de plan, invite de terminal `>_`, arc dégradé représentant la connexion WSL2 et panneaux de fenêtre superposés). `scripts/make-icon.py` produit avec anticrénelage les tailles 16 / 20 / 24 / 32 / 48 / 64 / 128 / 256 px dans `assets/app.ico` (ARGB 32 bits, 256 px compressé en PNG) ainsi que les variantes de barre d'état `assets/tray-running.ico` et `assets/tray-stopped.ico` (16 / 20 / 24 / 32 / 48 px).
+
+## Compilation et tests
+
+```powershell
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+- `scripts/build-windows.sh` : compilation croisée avec MinGW-w64.
+- `scripts/test-linux.sh` : tests unitaires du noyau (384 vérifications : construction et échappement des commandes, analyse UTF-16LE/UTF-8, aller-retour et validation INI, stockage des modèles, paramètres, modèle de barre d'état et arguments, complétude de 349 clés / 2,792 cellules en 8 langues et zéro emoji).
+- `python3 scripts/check-emoji.py .` : vérifie l'absence d'emoji dans le dépôt.
+
+## Documentation
+
+- [Couverture des commandes WSL](../wsl-command-coverage.md)
+- [CHANGELOG](../../CHANGELOG.md)
+
+## Licence
+
+MIT License - Copyright (c) 2026 Hikaproj. Voir [LICENSE](../../LICENSE) et [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
