@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hikaproj.github.io/wsl-gui-manager/sitemap.xml
