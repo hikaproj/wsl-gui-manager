@@ -30,8 +30,8 @@
 #include "ui_util.h"
 #include "resource.h"
 
-#define WSLGM_VERSION L"1.1.0"
-#define WSLGM_VERSION_A "1.1.0"
+#define WSLGM_VERSION L"1.1.1"
+#define WSLGM_VERSION_A "1.1.1"
 
 enum PageId {
     PAGE_DASHBOARD = 0,

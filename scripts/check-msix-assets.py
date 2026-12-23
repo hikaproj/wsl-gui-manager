@@ -3,7 +3,7 @@
 
 Checks:
   - packaging/msix/AppxManifest.xml is well-formed XML
-  - Identity Version matches VERSION (four-part 1.1.0.0)
+  - Identity Version matches VERSION (four-part version corresponding to VERSION)
   - Publisher is CN=Hikaproj, runFullTrust capability present
   - 8 Resource languages present
   - every referenced asset exists with the exact expected pixel size

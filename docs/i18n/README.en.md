@@ -3,11 +3,12 @@
 A lightweight native Windows desktop app for managing WSL2. Built with C++17 and the Win32 API only (no Electron, WebView2, Qt or .NET).
 
 - Publisher: Hikaproj
-- Version: 1.1.0
+- Version: 1.1.1
 - License: MIT License
 - Languages: Japanese, English, Simplified Chinese, Traditional Chinese, Korean, Spanish, French, German
 
 ## What's new in v1.1.0
+- v1.1.1 hotfix: fixed the installer and uninstaller hanging at 0% when updating from v1.0.0. `--quit` is only sent to v1.1.0 or newer, every process-stop helper has a 4 second timeout, and each step now writes progress to the log.
 - Fluent Design UI overhaul: sidebar with vector icons, page header, rounded cards, KPI cards and rich distribution card rows, animated toggle switches and custom Fluent buttons.
 - Light / dark theme that follows Windows automatically or can be set to System / Light / Dark in Settings, the sidebar theme button and the tray menu; DWM dark title bar, Windows 11 rounded corners and Mica request, system accent color.
 - Collapsible dock-style command preview and log panel with progress bar and colored exit-code pill; slim scrollbars for long pages.

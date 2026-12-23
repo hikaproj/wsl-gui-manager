@@ -1238,7 +1238,7 @@ static const Row kRows[] = {
      "Impossible d'enregistrer les paramètres",
      "Einstellungen konnten nicht gespeichert werden"},
     {"settings.terminal.console", "標準コンソール (wsl.exe)", "Standard console (wsl.exe)", "标准控制台 (wsl.exe)", "標準主控台 (wsl.exe)", "표준 콘솔 (wsl.exe)", "Consola estándar (wsl.exe)", "Console standard (wsl.exe)", "Standardkonsole (wsl.exe)"},
-    {"settings.about", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj", "WSL GUI Manager v1.1.0 - MIT License - Hikaproj"},
+    {"settings.about", "WSL GUI Manager v1.1.1 - MIT License - Hikaproj", "WSL GUI Manager v1.1.1 - MIT License - Hikaproj", "WSL GUI Manager v1.1.1 - MIT License - Hikaproj", "WSL GUI Manager v1.1.1 - MIT License - Hikaproj", "WSL GUI Manager v1.1.1 - MIT License - Hikaproj", "WSL GUI Manager v1.1.1 - MIT License - Hikaproj", "WSL GUI Manager v1.1.1 - MIT License - Hikaproj", "WSL GUI Manager v1.1.1 - MIT License - Hikaproj"},
 
     // Tray
     {"tray.open", "ウィンドウを開く", "Open window", "打开窗口", "開啟視窗", "창 열기", "Abrir ventana", "Ouvrir la fenêtre", "Fenster öffnen"},

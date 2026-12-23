@@ -3,11 +3,12 @@
 Application de bureau Windows native et légère pour gérer WSL2. Écrite uniquement en C++17 et API Win32 (sans Electron, WebView2, Qt ni .NET).
 
 - Éditeur : Hikaproj
-- Version : 1.1.0
+- Version : 1.1.1
 - Licence : MIT License
 - Langues : 日本語 / English / 简体中文 / 繁體中文 / 한국어 / Español / Français / Deutsch
 
 ## Nouveautés de la v1.1.0
+- Correctif v1.1.1 : correction du blocage de l'installateur et du désinstalleur à 0 % lors d'une mise à jour depuis la v1.0.0. `--quit` n'est envoyé qu'à la v1.1.0 ou plus récente, chaque commande d'arrêt de processus a un délai maximal de 4 secondes et chaque étape écrit sa progression dans le journal.
 - Refonte complète en Fluent Design : barre latérale avec icônes vectorielles, en-tête de page, cartes arrondies, cartes KPI et lignes de cartes de distributions, interrupteurs animés et boutons Fluent personnalisés.
 - Thème clair / sombre qui suit Windows automatiquement ou se règle sur Système / Clair / Sombre dans les Paramètres, le bouton de thème de la barre latérale et le menu de la zone de notification ; barre de titre sombre DWM, coins arrondis et demande de Mica sous Windows 11, couleur d'accentuation du système.
 - Volet ancré et repliable d'aperçu des commandes et de journal (barre de progression, pastille colorée du code de sortie) ; barres de défilement fines.

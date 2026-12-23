@@ -2,6 +2,25 @@
 
 All notable changes to WSL GUI Manager are documented here.
 
+## [1.1.1] - 2026-12-23
+
+### Fixed - installer and uninstaller hang (critical hotfix)
+- Fixed the installer hanging forever with an empty log and a 0% progress bar. At the very start of the install section (before any `DetailPrint`) the old code ran `"$INSTDIR\WSL-GUI-Manager.exe" --quit` with `nsExec::ExecToStack` and no timeout. v1.0.0 does not understand `--quit`: it opened its GUI window instead, and `nsExec` waited for that window to exit forever.
+- `StopRunningApp` (installer) and `un.StopRunningApp` (uninstaller) were rewritten:
+  - `--quit` is only sent when the installed `DisplayVersion` is 1.1.0 or newer (`VersionCompare` against `1.1.0`); older or unknown versions never receive it.
+  - Every external helper is bounded by `nsExec::ExecToStack /TIMEOUT=4000` and invoked from the Windows system folder (`$SYSDIR\tasklist.exe`, `$SYSDIR\taskkill.exe`): process detection (`tasklist /FI`), graceful close (`taskkill /IM ... /T`), then force kill (`taskkill /IM ... /T /F`) only when the process is still present.
+  - Timeouts and errors never stop the installer; it logs the state and continues.
+  - Before overwriting the EXE the installer checks that the installed file is writable and retries one bounded force kill only if it is still locked.
+  - `_AddInstalledSize` now checks `FileExists` and `Errors` before `FileSeek`, so a missing file can never confuse the size calculation.
+- Added 18 localized `DetailPrint` progress messages (8 languages) for every install / uninstall step: process stop, file copy, shortcuts, uninstaller creation, size measurement, registry, data removal and completion. The log and progress bar now advance from the first step.
+
+### Verification
+- Unit tests (`scripts/test-linux.sh`): all checks passed.
+- `scripts/check-emoji.py .`: 0 emoji. `scripts/check-msix-assets.py`: OK (Version 1.1.1.0).
+- Windows cross build (LLVM-MinGW, `-Wall -Wextra`): zero warnings and zero errors.
+- `makensis -WX wsl-gui-manager.nsi`: zero warnings and zero errors.
+- GitHub Actions (MSVC CI) on tag `v1.1.1`: success.
+
 ## [1.1.0] - 2026-12-23
 
 ### Added - Fluent Design UI overhaul (Win10/11 style)

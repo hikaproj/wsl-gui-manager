@@ -3,11 +3,15 @@
 WSL2 を管理するための軽量ネイティブ Windows デスクトップアプリです（C++17 / Win32 API のみ、Electron・WebView2・Qt・.NET 依存なし）。
 
 - 制作元: Hikaproj
-- バージョン: 1.1.0
+- バージョン: 1.1.1
 - ライセンス: MIT License
 - 言語: 日本語 / English / 简体中文 / 繁體中文 / 한국어 / Español / Français / Deutsch
 
 他の言語の README: [English](docs/i18n/README.en.md) / [简体中文](docs/i18n/README.zh-CN.md) / [繁體中文](docs/i18n/README.zh-TW.md) / [한국어](docs/i18n/README.ko.md) / [Español](docs/i18n/README.es.md) / [Français](docs/i18n/README.fr.md) / [Deutsch](docs/i18n/README.de.md)
+
+## v1.1.1 の修正（インストーラー ハング修正）
+- インストーラー / アンインストーラーが進捗 0% のまま固まる問題を修正しました。旧版（v1.0.0）に `--quit` を送っていたのを v1.1.0 以降のみ・4 秒タイムアウト付きに変更し、プロセス確認・終了 (`tasklist` / `taskkill`) もすべてタイムアウト付きにしました
+- インストール / アンインストールの各ステップ（プロセス停止・ファイル配置・ショートカット作成・アンインストーラー作成・サイズ計算・レジストリ登録・完了）をログに表示し、プログレスバーとログが確実に進むようにしました
 
 ## v1.1.0 の新機能
 - **Fluent モダン UI**: 左サイドバー（ベクター線画アイコン・アクセントピル・ホバー）＋ ページ ヘッダー ＋ 角丸カード レイアウトに全面刷新。ダッシュボードは KPI サマリーカード（登録数 / 稼働中 / 停止中 / 既定 WSL バージョン）とリッチなディストリビューション カード行（状態ドット・既定 / WSL バージョン ピル・VHDX パスと容量・ターミナル / 起動・停止 / フォルダ / 詳細メニュー）
@@ -110,9 +114,9 @@ WSL2 を管理するための軽量ネイティブ Windows デスクトップア
 
 GitHub Releases から取得できます。
 
-- `WSL-GUI-Manager-Setup-1.1.0.exe`: インストーラー（8 言語 UI、MIT ライセンス表示、アンインストーラー付き、`%LOCALAPPDATA%\Programs\WSL GUI Manager` にインストール）
-- `WSL-GUI-Manager-Portable-1.1.0.zip`: ポータブル版（EXE + LICENSE + THIRD-PARTY-NOTICES + README）
-- `WSL-GUI-Manager-Source-1.1.0.zip`: ソース一式
+- `WSL-GUI-Manager-Setup-1.1.1.exe`: インストーラー（8 言語 UI、MIT ライセンス表示、アンインストーラー付き、`%LOCALAPPDATA%\Programs\WSL GUI Manager` にインストール）
+- `WSL-GUI-Manager-Portable-1.1.1.zip`: ポータブル版（EXE + LICENSE + THIRD-PARTY-NOTICES + README）
+- `WSL-GUI-Manager-Source-1.1.1.zip`: ソース一式
 
 要件: Windows 10 バージョン 2004 (ビルド 19041) 以降または Windows 11（x64）、WSL2。
 
