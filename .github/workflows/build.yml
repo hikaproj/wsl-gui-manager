@@ -1,0 +1,44 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure (MSVC)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Run unit tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Emoji check
+        run: python scripts/check-emoji.py .
+
+      - name: Prepare artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/ci | Out-Null
+          Copy-Item build/Release/WSL-GUI-Manager.exe dist/ci/WSL-GUI-Manager.exe
+          Copy-Item LICENSE,README.md,THIRD-PARTY-NOTICES.md,CHANGELOG.md dist/ci/
+
+      - name: Upload portable build
+        uses: actions/upload-artifact@v4
+        with:
+          name: WSL-GUI-Manager-windows-x64
+          path: dist/ci/*
+          if-no-files-found: error
