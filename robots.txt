@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://hikaproj.github.io/wsl-gui-manager/sitemap.xml
+Sitemap: https://hikaproj.f5.si/wsl-gui-manager/sitemap.xml
