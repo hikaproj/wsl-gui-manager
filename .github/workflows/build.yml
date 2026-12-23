@@ -26,10 +26,24 @@ jobs:
       - name: Run unit tests
         run: ctest --test-dir build -C Release --output-on-failure
 
+      - name: Install Pillow for asset checks
+        shell: pwsh
+        run: python -m pip install --quiet pillow
+
       - name: Emoji check
+        shell: pwsh
         run: python scripts/check-emoji.py .
 
-      - name: Prepare artifacts
+      - name: MSIX manifest and asset check
+        shell: pwsh
+        run: python scripts/check-msix-assets.py
+
+      - name: Build MSIX package (makeappx.exe)
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File scripts/build-msix.ps1 -ExePath "build/Release/WSL-GUI-Manager.exe" -OutputPath "dist/WSL-GUI-Manager-1.1.0-unsigned.msix"
+
+      - name: Prepare portable artifacts
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/ci | Out-Null
@@ -41,4 +55,11 @@ jobs:
         with:
           name: WSL-GUI-Manager-windows-x64
           path: dist/ci/*
+          if-no-files-found: error
+
+      - name: Upload unsigned MSIX package
+        uses: actions/upload-artifact@v4
+        with:
+          name: WSL-GUI-Manager-msix-unsigned
+          path: dist/WSL-GUI-Manager-1.1.0-unsigned.msix
           if-no-files-found: error
