@@ -3,11 +3,19 @@
 WSL2 を管理するための軽量ネイティブ Windows デスクトップアプリです（C++17 / Win32 API のみ、Electron・WebView2・Qt・.NET 依存なし）。
 
 - 制作元: Hikaproj
-- バージョン: 1.1.1
+- バージョン: 1.1.2
 - ライセンス: MIT License
 - 言語: 日本語 / English / 简体中文 / 繁體中文 / 한국어 / Español / Français / Deutsch
 
 他の言語の README: [English](docs/i18n/README.en.md) / [简体中文](docs/i18n/README.zh-CN.md) / [繁體中文](docs/i18n/README.zh-TW.md) / [한국어](docs/i18n/README.ko.md) / [Español](docs/i18n/README.es.md) / [Français](docs/i18n/README.fr.md) / [Deutsch](docs/i18n/README.de.md)
+
+## v1.1.2 の修正（Windows 標準コントロール化と表示崩れの根治）
+- ボタン・チェックボックスを Windows 標準のネイティブ コントロール（ComCtl v6 ビジュアル スタイルの `BUTTON`）に変更し、自前の GDI+ 描画を廃止しました。Windows 11 既定のホバー・フォーカス・押下・チェック表示になり、未初期化ビットマップによる真っ黒ボタンが起きなくなります
+- ダッシュボードのディストリビューション一覧を標準の `ListView`（レポート表示、Explorer テーマ）＋標準アクション ボタン列に変更し、カラムは 名前 / 状態 / WSL / 既定 / VHDX の場所 / ディスクサイズ の 6 列
+- 全ページの行高・ラベル幅・ボタン幅・KPI カード高さを GDI の実測フォント メトリクス（`GetTextMetrics` / `DrawText`）から計算し、高 DPI や長い翻訳でも数字・文字が切れないようにしました
+- 左サイドバーの手描きベクター アイコンを廃止し、テキストのみのクリーンなナビゲーションに変更。アプリ アイコンは `assets/app.ico` を `LoadImageW` で読み込んだ本物の `HICON` を使用
+- オフスクリーン描画はすべて最初に `FillRect` で背景を塗りつぶしてから描画します（未初期化の黒いビットマップを残さない）
+- ライト / ダーク テーマの自動追従と手動切替は維持し、ダーク時は `DarkMode_Explorer` / `DarkMode_CFD` と `WM_CTLCOLOR*` で文字と背景のコントラストを確保。Mica は非透明な標準コントロールと相性問題を避けるため使わず、フラット背景 + Windows 11 の角丸ウィンドウにしています
 
 ## v1.1.1 の修正（インストーラー ハング修正）
 - インストーラー / アンインストーラーが進捗 0% のまま固まる問題を修正しました。旧版（v1.0.0）に `--quit` を送っていたのを v1.1.0 以降のみ・4 秒タイムアウト付きに変更し、プロセス確認・終了 (`tasklist` / `taskkill`) もすべてタイムアウト付きにしました
@@ -107,16 +115,16 @@ WSL2 を管理するための軽量ネイティブ Windows デスクトップア
 ## 軽量性
 
 - 純 C++17 + Win32 API + Common Controls v6。追加のランタイム DLL は不要（静的リンク）
-- 配布 EXE は約 1.5 MB、インポート DLL は Windows 標準のもの（KERNEL32 / USER32 / GDI32 / COMCTL32 / SHELL32 / ADVAPI32 / comdlg32 / ole32 / gdiplus / UxTheme と UCRT）のみ
+- 配布 EXE は約 2.3 MB、インポート DLL は Windows 標準のもの（KERNEL32 / USER32 / GDI32 / COMCTL32 / SHELL32 / ADVAPI32 / comdlg32 / ole32 / UxTheme と UCRT）のみ（GDI+ は不要になりました）
 - 待機時はトレイ常駐でもウィンドウ非表示時のみ 20 秒ごとに `wsl --list --verbose` を 1 回実行するだけ
 
 ## ダウンロードとインストール
 
 GitHub Releases から取得できます。
 
-- `WSL-GUI-Manager-Setup-1.1.1.exe`: インストーラー（8 言語 UI、MIT ライセンス表示、アンインストーラー付き、`%LOCALAPPDATA%\Programs\WSL GUI Manager` にインストール）
-- `WSL-GUI-Manager-Portable-1.1.1.zip`: ポータブル版（EXE + LICENSE + THIRD-PARTY-NOTICES + README）
-- `WSL-GUI-Manager-Source-1.1.1.zip`: ソース一式
+- `WSL-GUI-Manager-Setup-1.1.2.exe`: インストーラー（8 言語 UI、MIT ライセンス表示、アンインストーラー付き、`%LOCALAPPDATA%\Programs\WSL GUI Manager` にインストール）
+- `WSL-GUI-Manager-Portable-1.1.2.zip`: ポータブル版（EXE + LICENSE + THIRD-PARTY-NOTICES + README）
+- `WSL-GUI-Manager-Source-1.1.2.zip`: ソース一式
 
 要件: Windows 10 バージョン 2004 (ビルド 19041) 以降または Windows 11（x64）、WSL2。
 
@@ -153,7 +161,7 @@ scripts/test-linux.sh build/tests
 
 ## テストと検証
 
-- ユニットテスト 384 チェック: コマンド生成と引数クォート（日本語パス・空白・特殊文字・全フラグ）、`wsl --list --verbose` / `--online` / `--status` / `--version` の UTF-16LE（BOM あり / なし）/ UTF-8 パース、`.wslconfig` / `wsl.conf` ラウンドトリップと検証、テンプレート ストア（追加・参照・検索・重複防止・削除・ストア外削除拒否）、設定永続化、トレイ メニュー構成・`--tray` 引数解析・自動起動コマンド・VHDX 圧縮スクリプト生成、8 言語 i18n（349 キー x 8 言語 = 2,792 セルの欠落 0・プレースホルダー一致・絵文字 0）
+- ユニットテスト 10,826 チェック: コマンド生成と引数クォート（日本語パス・空白・特殊文字・全フラグ）、`wsl --list --verbose` / `--online` / `--status` / `--version` の UTF-16LE（BOM あり / なし）/ UTF-8 パース、`.wslconfig` / `wsl.conf` ラウンドトリップと検証、テンプレート ストア（追加・参照・検索・重複防止・削除・ストア外削除拒否）、設定永続化、トレイ メニュー構成・`--tray` 引数解析・自動起動コマンド・VHDX 圧縮スクリプト生成、8 言語 i18n（380 キー x 8 言語 = 3,040 セルの欠落 0・プレースホルダー一致・絵文字 0）、レイアウト幾何（100 / 125 / 150 / 200 % DPI）、オフスクリーン描画の塗りつぶし・GDI+ 不使用のソース監査
 - 絵文字チェック: `python3 scripts/check-emoji.py .` が 0 件
 - クロスビルド: 警告・エラー 0、静的リンク
 

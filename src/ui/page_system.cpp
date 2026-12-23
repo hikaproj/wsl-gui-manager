@@ -106,60 +106,92 @@ void layout(const RECT& area)
     int W = area.right - area.left;
     int gap = fl::scale_px(12);
     int pad = fl::scale_px(14);
-    int left_w = (W - gap) * 46 / 100;
+    int field_h = ui_field_h();
+    int btn_h = ui_button_h();
+    int sec_h = fl::line_height_kind(fl::FK_SECTION) + fl::scale_px(2);
+
+    int left_w = (W - gap) * 48 / 100;
+    if (left_w < fl::scale_px(220)) left_w = fl::scale_px(220);
+    if (left_w > W - gap - fl::scale_px(220)) left_w = W - gap - fl::scale_px(220);
+    if (left_w < fl::scale_px(160)) left_w = fl::scale_px(160);
     int rx = x + left_w + gap;
     int right_w = W - left_w - gap;
+    if (right_w < fl::scale_px(200)) right_w = fl::scale_px(200);
+    int inner = left_w - pad * 2;
+    if (inner < fl::scale_px(120)) inner = fl::scale_px(120);
 
     // Card A: quick actions
-    int a_h = fl::scale_px(190);
-    fl::host_decor_card(host, x, y, left_w, a_h);
-    MoveWindow(s_quick_title, x + pad, y + fl::scale_px(8), left_w - pad * 2, fl::scale_px(24), TRUE);
+    int a_y = y;
+    MoveWindow(s_quick_title, x + pad, a_y + fl::scale_px(10), inner, sec_h, TRUE);
+    int flow_y = a_y + fl::scale_px(10) + sec_h + fl::scale_px(8);
     std::vector<HWND> btns = {s_status, s_version, s_help, s_shutdown, s_sysshell, s_debugshell, s_clearlog};
-    flow_buttons(g_app.hwnd, btns, x + pad, y + fl::scale_px(38), x + left_w - pad, fl::scale_px(30), fl::scale_px(8),
-                 fl::scale_px(6));
+    int flow_bottom = flow_buttons(g_app.hwnd, btns, x + pad, flow_y, x + left_w - pad, btn_h, fl::scale_px(8),
+                                   fl::scale_px(6));
+    int a_h = flow_bottom - a_y + pad;
+    fl::host_decor_card(host, x, a_y, left_w, a_h);
 
     // Card B: WSL update
-    int b_y = y + a_h + gap;
-    int b_h = fl::scale_px(118);
+    int b_y = a_y + a_h + gap;
+    MoveWindow(s_update_label, x + pad, b_y + fl::scale_px(10), inner, sec_h, TRUE);
+    int ty = b_y + fl::scale_px(10) + sec_h + fl::scale_px(8);
+    int half = (inner - fl::scale_px(12)) / 2;
+    if (half < fl::scale_px(60)) half = fl::scale_px(60);
+    int hw = checkbox_h(s_web, half);
+    int hp = checkbox_h(s_pre, half);
+    int ch = hw > hp ? hw : hp;
+    MoveWindow(s_web, x + pad, ty, half, hw, TRUE);
+    MoveWindow(s_pre, x + pad + half + fl::scale_px(12), ty, half, hp, TRUE);
+    int uy = ty + ch + fl::scale_px(8);
+    int uw = button_w_fit(s_update, fl::scale_px(120));
+    if (uw > inner) uw = inner;
+    MoveWindow(s_update, x + pad, uy, uw, btn_h, TRUE);
+    int b_h = uy + btn_h + pad - b_y;
     fl::host_decor_card(host, x, b_y, left_w, b_h);
-    MoveWindow(s_update_label, x + pad, b_y + fl::scale_px(8), left_w - pad * 2, fl::scale_px(24), TRUE);
-    int ty = b_y + fl::scale_px(40);
-    MoveWindow(s_web, x + pad, ty, left_w / 2 - pad, fl::scale_px(26), TRUE);
-    MoveWindow(s_pre, x + pad + left_w / 2 - pad, ty, left_w / 2 - pad, fl::scale_px(26), TRUE);
-    MoveWindow(s_update, x + pad, ty + fl::scale_px(34), fl::scale_px(130), fl::scale_px(32), TRUE);
 
     // Card C: default version + host IP
     int c_y = b_y + b_h + gap;
-    int c_h = fl::scale_px(108);
-    fl::host_decor_card(host, x, c_y, left_w, c_h);
-    int lw = fl::scale_px(112);
-    int inner_left = left_w - pad * 2;
-    int row = c_y + fl::scale_px(14);
-    int dv_combo_w = fl::scale_px(64);
-    MoveWindow(s_defver_label, x + pad, row + fl::scale_px(4), lw, fl::scale_px(20), TRUE);
-    MoveWindow(s_defver, x + pad + lw, row, dv_combo_w, fl::scale_px(200), TRUE);
-    int dv_btn_w = inner_left - lw - dv_combo_w - fl::scale_px(8);
-    if (dv_btn_w < fl::scale_px(60)) dv_btn_w = fl::scale_px(60);
-    MoveWindow(s_defver_btn, x + pad + lw + dv_combo_w + fl::scale_px(8), row + fl::scale_px(1), dv_btn_w, fl::scale_px(28), TRUE);
-    row += fl::scale_px(46);
-    MoveWindow(s_ip_label, x + pad, row + fl::scale_px(4), lw, fl::scale_px(20), TRUE);
-    int ip_btn_w = fl::scale_px(96);
-    int ip_combo_w = left_w - pad * 2 - lw - ip_btn_w - fl::scale_px(8);
-    if (ip_combo_w < fl::scale_px(70)) ip_combo_w = fl::scale_px(70);
-    MoveWindow(s_ipdistro, x + pad + lw, row, ip_combo_w, fl::scale_px(200), TRUE);
-    MoveWindow(s_ip_btn, x + left_w - pad - ip_btn_w, row + fl::scale_px(1), ip_btn_w, fl::scale_px(28), TRUE);
+    int lw = max_label_width({s_defver_label, s_ip_label}, fl::scale_px(90)) + fl::scale_px(10);
+    if (lw > inner - fl::scale_px(90)) lw = inner - fl::scale_px(90);
+    if (lw < fl::scale_px(60)) lw = fl::scale_px(60);
+    int row_h = field_h + fl::scale_px(8);
+    int cy = c_y + fl::scale_px(10);
+    move_label(s_defver_label, x + pad, cy, field_h, lw - fl::scale_px(6));
+    int combo_w = inner - lw;
+    if (combo_w < fl::scale_px(70)) combo_w = fl::scale_px(70);
+    MoveWindow(s_defver, x + pad + lw, cy, combo_w > fl::scale_px(200) ? fl::scale_px(200) : combo_w,
+               fl::scale_px(200), TRUE);
+    cy += row_h;
+    int dvb_w = button_w_fit(s_defver_btn, fl::scale_px(90));
+    if (dvb_w > inner) dvb_w = inner;
+    MoveWindow(s_defver_btn, x + pad, cy, dvb_w, btn_h, TRUE);
+    cy += btn_h + fl::scale_px(10);
+    move_label(s_ip_label, x + pad, cy, field_h, lw - fl::scale_px(6));
+    MoveWindow(s_ipdistro, x + pad + lw, cy, combo_w, fl::scale_px(200), TRUE);
+    cy += row_h;
+    int ipb_w = button_w_fit(s_ip_btn, fl::scale_px(90));
+    if (ipb_w > inner) ipb_w = inner;
+    MoveWindow(s_ip_btn, x + pad, cy, ipb_w, btn_h, TRUE);
+    cy += btn_h + pad;
+    fl::host_decor_card(host, x, c_y, left_w, cy - c_y);
 
     // Card D: custom runner (right column)
-    int d_h = fl::scale_px(176);
-    if (area.bottom - y > d_h && area.bottom - y < fl::scale_px(260)) d_h = area.bottom - y;
-    fl::host_decor_card(host, rx, y, right_w, d_h);
     int rpad = pad;
     int rinner = right_w - rpad * 2;
-    MoveWindow(s_runner_label, rx + rpad, y + fl::scale_px(8), rinner, fl::scale_px(24), TRUE);
-    int run_btn_w = fl::scale_px(96);
-    MoveWindow(s_runner_args, rx + rpad, y + fl::scale_px(40), rinner - run_btn_w - fl::scale_px(8), fl::scale_px(30), TRUE);
-    MoveWindow(s_runner_btn, rx + right_w - rpad - run_btn_w, y + fl::scale_px(40), run_btn_w, fl::scale_px(30), TRUE);
-    MoveWindow(s_runner_hint, rx + rpad, y + fl::scale_px(80), rinner, d_h - fl::scale_px(90), TRUE);
+    if (rinner < fl::scale_px(120)) rinner = fl::scale_px(120);
+    int d_y = y;
+    MoveWindow(s_runner_label, rx + rpad, d_y + fl::scale_px(10), rinner, sec_h, TRUE);
+    int ay2 = d_y + fl::scale_px(10) + sec_h + fl::scale_px(8);
+    int run_w = button_w_fit(s_runner_btn, fl::scale_px(90));
+    if (run_w > rinner - fl::scale_px(70)) run_w = rinner - fl::scale_px(70);
+    if (run_w < fl::scale_px(60)) run_w = fl::scale_px(60);
+    int edit_w = rinner - run_w - fl::scale_px(8);
+    if (edit_w < fl::scale_px(60)) edit_w = fl::scale_px(60);
+    MoveWindow(s_runner_args, rx + rpad, ay2, edit_w, field_h, TRUE);
+    MoveWindow(s_runner_btn, rx + rpad + edit_w + fl::scale_px(8), ay2, run_w, field_h, TRUE);
+    int hint_y = ay2 + field_h + fl::scale_px(10);
+    int hint_h = wrap_h_for(s_runner_hint, rinner);
+    MoveWindow(s_runner_hint, rx + rpad, hint_y, rinner, hint_h, TRUE);
+    fl::host_decor_card(host, rx, d_y, right_w, hint_y + hint_h + pad - d_y);
 }
 
 bool handle_command(HWND ctrl, int id, int code)

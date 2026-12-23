@@ -60,6 +60,7 @@ std::string def_value_display(const config::KeyDef& def)
 void set_info(const std::string& text)
 {
     set_text(s_info, text);
+    if (g_app.currentPage == PAGE_CONFIG) layout_current_page();
 }
 
 void update_path_label()
@@ -377,36 +378,68 @@ void layout(const RECT& area)
     int y = area.top;
     int W = area.right - area.left;
     int pad = fl::scale_px(14);
+    int field_h = ui_field_h();
+    int cap_h = fl::line_height_kind(fl::FK_CAPTION) + fl::scale_px(2);
 
-    // Card 1: toolbar (kind, distro, load, save)
-    int bar_h = fl::scale_px(56);
+    // Card 1: toolbar (kind, distro, load, save), wrapping to two rows if needed
+    int lw_kind = text_w_for(s_cfg_kind_label, get_text(s_cfg_kind_label)) + fl::scale_px(10);
+    if (lw_kind < fl::scale_px(50)) lw_kind = fl::scale_px(50);
+    int kind_w = text_w_for(s_kind, trs("config.kind_wslconfig"));
+    int kind_w2 = text_w_for(s_kind, trs("config.kind_wslconf"));
+    if (kind_w2 > kind_w) kind_w = kind_w2;
+    kind_w += fl::scale_px(48);
+    if (kind_w < fl::scale_px(140)) kind_w = fl::scale_px(140);
+    int lw_distro = text_w_for(s_distro_label, get_text(s_distro_label)) + fl::scale_px(10);
+    if (lw_distro < fl::scale_px(40)) lw_distro = fl::scale_px(40);
+    int save_w = button_w_fit(s_save, fl::scale_px(76));
+    int load_w = button_w_fit(s_load, fl::scale_px(76));
+    int min_combo = fl::scale_px(90);
+    int need = lw_kind + kind_w + fl::scale_px(10) + lw_distro + min_combo + fl::scale_px(6) + load_w +
+               fl::scale_px(6) + save_w;
+    bool two_rows = need > W - pad * 2;
+    int bar_h = two_rows ? (field_h * 2 + fl::scale_px(16) + fl::scale_px(8)) : (field_h + fl::scale_px(20));
     fl::host_decor_card(host, x, y, W, bar_h);
     int bx = x + pad;
-    int cy = y + fl::scale_px(15);
-    MoveWindow(s_cfg_kind_label, bx, cy + fl::scale_px(4), fl::scale_px(94), fl::scale_px(20), TRUE);
-    bx += fl::scale_px(96);
-    MoveWindow(s_kind, bx, cy, fl::scale_px(150), fl::scale_px(200), TRUE);
-    bx += fl::scale_px(158);
-    MoveWindow(s_distro_label, bx, cy + fl::scale_px(4), fl::scale_px(62), fl::scale_px(20), TRUE);
-    bx += fl::scale_px(64);
-    int save_w = fl::scale_px(84);
-    int load_w = fl::scale_px(84);
-    int distro_w = x + W - pad - save_w - fl::scale_px(6) - load_w - fl::scale_px(6) - bx;
-    if (distro_w < fl::scale_px(100)) distro_w = fl::scale_px(100);
+    int cy = y + fl::scale_px(10);
+    move_label(s_cfg_kind_label, bx, cy, field_h, lw_kind);
+    bx += lw_kind;
+    if (two_rows) {
+        if (kind_w > W - pad * 2 - lw_kind) kind_w = W - pad * 2 - lw_kind;
+        if (kind_w < fl::scale_px(100)) kind_w = fl::scale_px(100);
+        MoveWindow(s_kind, bx, cy, kind_w, fl::scale_px(200), TRUE);
+        cy += field_h + fl::scale_px(8);
+        bx = x + pad;
+        move_label(s_distro_label, bx, cy, field_h, lw_distro);
+        bx += lw_distro;
+    } else {
+        if (kind_w > W / 3) kind_w = W / 3;
+        MoveWindow(s_kind, bx, cy, kind_w, fl::scale_px(200), TRUE);
+        bx += kind_w + fl::scale_px(10);
+        move_label(s_distro_label, bx, cy, field_h, lw_distro);
+        bx += lw_distro;
+    }
+    int save_x = x + W - pad - save_w;
+    int load_x = save_x - fl::scale_px(6) - load_w;
+    int distro_w = load_x - fl::scale_px(6) - bx;
+    if (distro_w < fl::scale_px(80)) distro_w = fl::scale_px(80);
     MoveWindow(s_distro, bx, cy, distro_w, fl::scale_px(200), TRUE);
-    bx += distro_w + fl::scale_px(6);
-    MoveWindow(s_load, bx, cy + fl::scale_px(1), load_w, fl::scale_px(28), TRUE);
-    MoveWindow(s_save, x + W - pad - save_w, cy + fl::scale_px(1), save_w, fl::scale_px(28), TRUE);
+    MoveWindow(s_load, load_x, cy, load_w, field_h, TRUE);
+    MoveWindow(s_save, save_x, cy, save_w, field_h, TRUE);
 
     int py = y + bar_h + fl::scale_px(6);
-    MoveWindow(s_path_label, x + fl::scale_px(4), py, W - fl::scale_px(8), fl::scale_px(20), TRUE);
-    py += fl::scale_px(21);
-    MoveWindow(s_info, x + fl::scale_px(4), py, W - fl::scale_px(8), fl::scale_px(20), TRUE);
-    py += fl::scale_px(24);
+    MoveWindow(s_path_label, x + fl::scale_px(4), py, W - fl::scale_px(8), cap_h, TRUE);
+    py += cap_h + fl::scale_px(2);
+    int info_h = wrap_h_for(s_info, W - fl::scale_px(8));
+    if (info_h < cap_h) info_h = cap_h;
+    MoveWindow(s_info, x + fl::scale_px(4), py, W - fl::scale_px(8), info_h, TRUE);
+    py += info_h + fl::scale_px(6);
 
-    int value_h = fl::scale_px(30);
-    int raw_h = fl::scale_px(108);
-    int hint_h = fl::scale_px(20);
+    int value_h = field_h;
+    int mono_line = fl::line_height_kind(fl::FK_MONO_SMALL);
+    int raw_edit_h = mono_line * 3 + fl::scale_px(18);
+    if (raw_edit_h < fl::scale_px(84)) raw_edit_h = fl::scale_px(84);
+    int raw_h = fl::scale_px(6) + cap_h + fl::scale_px(4) + raw_edit_h + fl::scale_px(8);
+    int hint_h = wrap_h_for(s_hint, W - fl::scale_px(8));
     int fixed_below = value_h + fl::scale_px(8) + raw_h + fl::scale_px(4) + hint_h + fl::scale_px(8);
     int list_card_h = area.bottom - py - fixed_below;
     if (list_card_h < fl::scale_px(100)) list_card_h = fl::scale_px(100);
@@ -415,22 +448,25 @@ void layout(const RECT& area)
     MoveWindow(s_list, x + lpad, py + lpad, W - lpad * 2, list_card_h - lpad * 2, TRUE);
     py += list_card_h + fl::scale_px(8);
 
-    int lw = fl::scale_px(118);
-    int btnw = fl::scale_px(86);
-    MoveWindow(s_value_label, x + fl::scale_px(4), py + fl::scale_px(4), lw, fl::scale_px(20), TRUE);
+    int lw = text_w_for(s_value_label, get_text(s_value_label)) + fl::scale_px(10);
+    if (lw < fl::scale_px(80)) lw = fl::scale_px(80);
+    int apply_w = button_w_fit(s_apply, fl::scale_px(76));
+    int reset_w = button_w_fit(s_reset, fl::scale_px(76));
+    int total_btn = apply_w + fl::scale_px(6) + reset_w;
+    if (lw > W - total_btn - fl::scale_px(140)) lw = W - total_btn - fl::scale_px(140);
+    if (lw < fl::scale_px(60)) lw = fl::scale_px(60);
+    move_label(s_value_label, x + fl::scale_px(4), py, value_h, lw - fl::scale_px(4));
     int vx = x + fl::scale_px(4) + lw;
-    int vw = W - lw - fl::scale_px(8) - btnw * 2 - fl::scale_px(12);
-    if (vw < fl::scale_px(80)) vw = fl::scale_px(80);
+    int vw = x + W - total_btn - fl::scale_px(8) - vx;
+    if (vw < fl::scale_px(70)) vw = fl::scale_px(70);
     MoveWindow(s_value, vx, py, vw, value_h, TRUE);
-    MoveWindow(s_apply, x + W - btnw * 2 - fl::scale_px(6), py, btnw, value_h, TRUE);
-    MoveWindow(s_reset, x + W - btnw, py, btnw, value_h, TRUE);
+    MoveWindow(s_apply, x + W - total_btn, py, apply_w, value_h, TRUE);
+    MoveWindow(s_reset, x + W - reset_w, py, reset_w, value_h, TRUE);
     py += value_h + fl::scale_px(8);
 
     fl::host_decor_card(host, x, py, W, raw_h);
-    MoveWindow(s_raw_label, x + pad, py + fl::scale_px(6), W - pad * 2, fl::scale_px(20), TRUE);
-    int raw_edit_y = py + fl::scale_px(28);
-    int raw_edit_h = raw_h - fl::scale_px(28) - fl::scale_px(10);
-    if (raw_edit_h < fl::scale_px(40)) raw_edit_h = fl::scale_px(40);
+    MoveWindow(s_raw_label, x + pad, py + fl::scale_px(6), W - pad * 2, cap_h, TRUE);
+    int raw_edit_y = py + fl::scale_px(6) + cap_h + fl::scale_px(4);
     MoveWindow(s_raw, x + pad, raw_edit_y, W - pad * 2, raw_edit_h, TRUE);
     py += raw_h + fl::scale_px(4);
     MoveWindow(s_hint, x + fl::scale_px(4), py, W - fl::scale_px(8), hint_h, TRUE);
@@ -489,6 +525,7 @@ void config_create()
     s_load = make_button_style(parent, ID_C_LOAD, "", fl::BtnStyle::Secondary);
     s_save = make_button_style(parent, ID_C_SAVE, "", fl::BtnStyle::Primary);
     s_path_label = make_caption(parent, ID_C_PATH, "");
+    if (s_path_label) SetWindowLongPtrW(s_path_label, GWL_STYLE, GetWindowLongPtrW(s_path_label, GWL_STYLE) | SS_PATHELLIPSIS);
     s_info = make_caption(parent, ID_C_INFO, "");
     s_list = make_list(parent, ID_C_LIST);
     s_value_label = make_static(parent, ID_C_VALUE_LABEL, "");

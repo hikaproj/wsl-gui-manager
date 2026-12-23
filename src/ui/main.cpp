@@ -30,10 +30,39 @@ const char* kPageSubKeys[PAGE_COUNT] = {
     "page.mount.sub", "page.config.sub", "page.system.sub", "page.settings.sub",
 };
 
-const fl::Icon kNavIcons[PAGE_COUNT] = {
-    fl::ICON_DASHBOARD, fl::ICON_INSTALL, fl::ICON_TRANSFER, fl::ICON_TEMPLATES,
-    fl::ICON_MOUNT, fl::ICON_CONFIG, fl::ICON_SYSTEM, fl::ICON_SETTINGS,
-};
+int frame_heading_h() { return fl::line_height_kind(fl::FK_HEADING); }
+int frame_caption_h() { return fl::line_height_kind(fl::FK_CAPTION); }
+int frame_body_h() { return fl::line_height_kind(fl::FK_BODY); }
+
+int frame_header_h()
+{
+    int h = frame_heading_h() + fl::scale_px(2) + frame_caption_h() + fl::scale_px(10);
+    int min_h = fl::scale_px(56);
+    return h > min_h ? h : min_h;
+}
+
+int frame_dock_row_h()
+{
+    int h = frame_body_h() + fl::scale_px(10);
+    int min_h = fl::scale_px(30);
+    return h > min_h ? h : min_h;
+}
+
+int frame_dock_log_h()
+{
+    int line = fl::line_height_kind(fl::FK_MONO_SMALL);
+    return line * 4 + fl::scale_px(16);
+}
+
+int frame_dock_h(bool expanded)
+{
+    int pad = fl::scale_px(11);
+    int row = frame_dock_row_h();
+    if (!expanded) return pad + row + pad;
+    int log_label_row = frame_caption_h();
+    if (log_label_row < ui_button_h()) log_label_row = ui_button_h();
+    return pad + row + fl::scale_px(8) + log_label_row + fl::scale_px(4) + frame_dock_log_h() + fl::scale_px(10);
+}
 
 void show_main_window_impl(bool activate);
 void hide_to_tray_impl();
@@ -405,11 +434,10 @@ int header_button_width(HWND btn)
 {
     std::wstring text = get_window_text_w(btn);
     HDC dc = GetDC(g_app.hwnd);
-    int tw = fl::text_width(dc, text, fl::fonts().bodyBold);
+    int tw = fl::text_width(dc, text, fl::fonts().body);
     ReleaseDC(g_app.hwnd, dc);
-    // Extra room for the optional leading icon (16 px + 6 px gap) and 13 px side padding.
-    int w = tw + fl::scale_px(48);
-    int minw = fl::scale_px(78);
+    int w = tw + fl::scale_px(32);
+    int minw = fl::scale_px(76);
     return w < minw ? minw : w;
 }
 
@@ -422,7 +450,9 @@ void layout_frame()
     int H = rc.bottom;
     int dpi = g_app.dpi;
 
-    uilayout::FrameLayout f = uilayout::frame_layout(W, H, dpi, g_app.dockExpanded, W < fl::scale_px(1040));
+    int header_h = frame_header_h();
+    int dock_h = frame_dock_h(g_app.dockExpanded);
+    uilayout::FrameLayout f = uilayout::frame_layout(W, H, dpi, g_app.dockExpanded, W < fl::scale_px(1040), header_h, dock_h);
     g_app.sidebarRect = {0, 0, f.sidebar_w, H};
     g_app.headerRect = {f.header.x, f.header.y, f.header.right(), f.header.bottom()};
     g_app.bodyRect = {f.body.x, f.body.y, f.body.right(), f.body.bottom()};
@@ -436,7 +466,7 @@ void layout_frame()
     }
 
     // Header action buttons (right aligned, creation order left to right)
-    int btn_h = fl::scale_px(32);
+    int btn_h = ui_button_h();
     int gap = fl::scale_px(8);
     for (int p = 0; p < PAGE_COUNT; ++p) {
         std::vector<HWND>& btns = g_app.headerControls[p];
@@ -458,14 +488,11 @@ void layout_frame()
             }
             x += widths[i] + gap;
         }
-        if (!visible) {
-            // keep measuring only for the active page
-        }
     }
 
     // Dock controls
     int pad = fl::scale_px(16);
-    int row_h = fl::scale_px(30);
+    int row_h = frame_dock_row_h();
     int dx = f.dock.x + pad;
     int dright = f.dock.right() - pad;
     int dy = f.dock.y + fl::scale_px(11);
@@ -473,17 +500,26 @@ void layout_frame()
     HDC dc = GetDC(g_app.hwnd);
     int label_w = fl::text_width(dc, widen(trs("lbl.command_preview")), fl::fonts().caption) + fl::scale_px(10);
     int pill_w = fl::scale_px(118);
-    int copy_w = fl::text_width(dc, widen(trs("btn.copy")), fl::fonts().body) + fl::scale_px(42);
-    if (copy_w < fl::scale_px(76)) copy_w = fl::scale_px(76);
+    {
+        std::wstring candidates[] = {widen(trs("status.ready")), widen(trs("status.running_short")),
+                                     widen(trf("status.exit_code", {"-1"}))};
+        for (const std::wstring& s : candidates) {
+            int tw = fl::text_width(dc, s, fl::fonts().caption) + fl::scale_px(24);
+            if (tw > pill_w) pill_w = tw;
+        }
+    }
+    int copy_w = fl::text_width(dc, widen(trs("btn.copy")), fl::fonts().body) + fl::scale_px(30);
+    if (copy_w < fl::scale_px(72)) copy_w = fl::scale_px(72);
     const char* collapse_key = g_app.dockExpanded ? "dock.collapse" : "dock.expand";
-    int collapse_w = fl::text_width(dc, widen(trs(collapse_key)), fl::fonts().body) + fl::scale_px(44);
-    if (collapse_w < fl::scale_px(88)) collapse_w = fl::scale_px(88);
-    int clear_w = fl::text_width(dc, widen(trs("btn.clear")), fl::fonts().body) + fl::scale_px(42);
-    if (clear_w < fl::scale_px(76)) clear_w = fl::scale_px(76);
+    int collapse_w = fl::text_width(dc, widen(trs(collapse_key)), fl::fonts().body) + fl::scale_px(30);
+    if (collapse_w < fl::scale_px(80)) collapse_w = fl::scale_px(80);
+    int clear_w = fl::text_width(dc, widen(trs("btn.clear")), fl::fonts().body) + fl::scale_px(30);
+    if (clear_w < fl::scale_px(72)) clear_w = fl::scale_px(72);
     ReleaseDC(g_app.hwnd, dc);
 
-    int preview_x = dx + label_w + fl::scale_px(4);
-    int preview_w = dright - preview_x - pill_w - copy_w - collapse_w - fl::scale_px(8) * 3 - fl::scale_px(2);
+    int preview_x = dx + label_w + fl::scale_px(6);
+    int reserved = pill_w + copy_w + collapse_w + fl::scale_px(8) * 3 + fl::scale_px(4);
+    int preview_w = dright - preview_x - reserved;
     if (preview_w < fl::scale_px(80)) preview_w = fl::scale_px(80);
     g_app.previewLabelRect = {dx, dy, dx + label_w, dy + row_h};
     if (g_app.previewEdit) MoveWindow(g_app.previewEdit, preview_x, dy, preview_w, row_h, TRUE);
@@ -494,13 +530,15 @@ void layout_frame()
     }
 
     int log_label_y = dy + row_h + fl::scale_px(8);
-    g_app.logLabelRect = {dx, log_label_y, dx + fl::scale_px(200), log_label_y + fl::scale_px(24)};
+    int log_label_row = ui_button_h();
+    if (frame_caption_h() > log_label_row) log_label_row = frame_caption_h();
+    g_app.logLabelRect = {dx, log_label_y, dx + fl::scale_px(220), log_label_y + log_label_row};
     if (g_app.clearBtn) {
-        MoveWindow(g_app.clearBtn, dright - clear_w, log_label_y - fl::scale_px(2), clear_w, fl::scale_px(28), TRUE);
+        MoveWindow(g_app.clearBtn, dright - clear_w, log_label_y, clear_w, log_label_row, TRUE);
         ShowWindow(g_app.clearBtn, g_app.dockExpanded ? SW_SHOW : SW_HIDE);
     }
     if (g_app.logEdit) {
-        int log_y = log_label_y + fl::scale_px(28);
+        int log_y = log_label_y + log_label_row + fl::scale_px(4);
         int log_h = f.dock.bottom() - fl::scale_px(10) - log_y;
         if (log_h < fl::scale_px(20)) log_h = fl::scale_px(20);
         MoveWindow(g_app.logEdit, dx, log_y, f.dock.w - pad * 2, log_h, TRUE);
@@ -526,113 +564,125 @@ void paint_frame(HDC dc)
     HGDIOBJ oldbmp = SelectObject(mem, bmp);
     const fl::Palette& p = fl::palette();
     const fl::FontSet& fs = fl::fonts();
-    int sidebar_w = g_app.sidebarRect.right;
-    int icon_sz = fl::scale_px(30);
-    float isz = static_cast<float>(fl::scale_px(18));
+    const int sidebar_w = g_app.sidebarRect.right;
+    const int icon_sz = fl::scale_px(32);
 
+    // Always initialise the offscreen bitmap first so no pixel stays black.
+    RECT full{0, 0, W, H};
+    FillRect(mem, &full, fl::window_brush());
+
+    // Sidebar
     {
-        Gdiplus::Graphics g(mem);
-        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        g.Clear(fl::col(p.window));
+        RECT sb{0, 0, sidebar_w, H};
+        fl::gdi_fill(mem, sb, p.sidebar);
+        RECT border{sidebar_w - 1, 0, sidebar_w, H};
+        fl::gdi_fill(mem, border, p.sidebarBorder);
+    }
 
-        // Sidebar
-        fl::fill_rect(g, 0, 0, static_cast<float>(sidebar_w), static_cast<float>(H), fl::col(p.sidebar));
-        fl::fill_rect(g, static_cast<float>(sidebar_w - 1), 0, 1.0f, static_cast<float>(H), fl::col(p.sidebarBorder));
-
-        // App header block in sidebar
-        uilayout::Rect app_area = uilayout::sidebar_app_area(sidebar_w, g_app.dpi);
-        int title_x = app_area.x + icon_sz + fl::scale_px(10);
-        Gdiplus::RectF title_rect(static_cast<float>(title_x), static_cast<float>(app_area.y - fl::scale_px(1)),
-                                  static_cast<float>(sidebar_w - title_x - fl::scale_px(8)), static_cast<float>(fl::scale_px(24)));
-        fl::text(g, mem, widen(trs("app.title")), title_rect, fs.title, fl::col(p.text), fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
-        Gdiplus::RectF ver_rect(static_cast<float>(title_x), static_cast<float>(app_area.y + fl::scale_px(21)),
-                                static_cast<float>(sidebar_w - title_x - fl::scale_px(8)), static_cast<float>(fl::scale_px(18)));
+    // App icon (real .ico resource loaded with LoadImageW) and title block
+    uilayout::Rect app_area = uilayout::sidebar_app_area(sidebar_w, g_app.dpi);
+    if (g_app.iconAppLarge) {
+        DrawIconEx(mem, app_area.x, app_area.y, g_app.iconAppLarge, icon_sz, icon_sz, 0, nullptr, DI_NORMAL);
+    }
+    int title_x = app_area.x + icon_sz + fl::scale_px(10);
+    int title_h = fl::line_height(fs.title);
+    int ver_h = fl::line_height(fs.caption);
+    {
+        RECT title_rect{title_x, app_area.y, sidebar_w - fl::scale_px(8), app_area.y + title_h};
+        fl::gdi_draw_text(mem, widen(trs("app.title")), title_rect, fs.title, p.text,
+                          DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         std::wstring ver = L"v" + std::wstring(WSLGM_VERSION);
-        fl::text(g, mem, ver, ver_rect, fs.caption, fl::col(p.textMuted), fl::TF_LEFT | fl::TF_VCENTER);
+        RECT ver_rect{title_x, app_area.y + title_h, sidebar_w - fl::scale_px(8), app_area.y + title_h + ver_h};
+        fl::gdi_draw_text(mem, ver, ver_rect, fs.caption, p.textMuted, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    }
 
-        // Nav items
-        for (int i = 0; i < PAGE_COUNT; ++i) {
-            uilayout::Rect r = uilayout::sidebar_nav_item(sidebar_w, H, i, g_app.dpi);
-            bool active = (i == g_app.currentPage);
-            bool hover = (i == g_app.hoverNav);
-            Gdiplus::RectF rf(static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w), static_cast<float>(r.h));
-            if (active) {
-                fl::fill_round(g, rf.X, rf.Y, rf.Width, rf.Height, static_cast<float>(fl::scale_px(6)), fl::col(p.accentSoft));
-                fl::fill_round(g, rf.X, rf.Y + static_cast<float>(fl::scale_px(9)), static_cast<float>(fl::scale_px(3)),
-                               rf.Height - static_cast<float>(fl::scale_px(18)), 1.5f, fl::col(p.accent));
-            } else if (hover) {
-                COLORREF hb = fl::is_dark() ? fl::blend(p.sidebar, RGB(255, 255, 255), 7) : fl::blend(p.sidebar, RGB(0, 0, 0), 5);
-                fl::fill_round(g, rf.X, rf.Y, rf.Width, rf.Height, static_cast<float>(fl::scale_px(6)), fl::col(hb));
-            }
-            fl::draw_icon(g, kNavIcons[i], rf.X + static_cast<float>(fl::scale_px(13)), rf.Y + (rf.Height - isz) / 2.0f, isz,
-                          fl::col(active ? p.accent : p.textSecondary), 1.7f);
-            Gdiplus::RectF tr(rf.X + static_cast<float>(fl::scale_px(42)), rf.Y,
-                              rf.Width - static_cast<float>(fl::scale_px(48)), rf.Height);
-            fl::text(g, mem, widen(trs(kTabKeys[i])), tr, active ? fs.bodyBold : fs.body,
-                     fl::col(active ? p.text : p.textSecondary), fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+    // Navigation items (text only; no hand-drawn vector icons)
+    for (int i = 0; i < PAGE_COUNT; ++i) {
+        uilayout::Rect r = uilayout::sidebar_nav_item(sidebar_w, H, i, g_app.dpi);
+        bool active = (i == g_app.currentPage);
+        bool hover = (i == g_app.hoverNav);
+        RECT rr{r.x, r.y, r.right(), r.bottom()};
+        if (active) {
+            fl::gdi_fill(mem, rr, p.accentSoft);
+            RECT bar{r.x, r.y + fl::scale_px(6), r.x + fl::scale_px(3), r.bottom() - fl::scale_px(6)};
+            fl::gdi_fill(mem, bar, p.accent);
+        } else if (hover) {
+            COLORREF hb = fl::is_dark() ? fl::blend(p.sidebar, RGB(255, 255, 255), 7)
+                                        : fl::blend(p.sidebar, RGB(0, 0, 0), 5);
+            fl::gdi_fill(mem, rr, hb);
         }
+        RECT tr{r.x + fl::scale_px(16), r.y, r.right() - fl::scale_px(8), r.bottom()};
+        fl::gdi_draw_text(mem, widen(trs(kTabKeys[i])), tr, active ? fs.bodyBold : fs.body,
+                          active ? p.text : p.textSecondary, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    }
 
-        // Theme switch button in sidebar
+    // Theme switch button in sidebar
+    {
         uilayout::Rect tb = uilayout::sidebar_theme_button(sidebar_w, H, g_app.dpi);
-        Gdiplus::RectF tbf(static_cast<float>(tb.x), static_cast<float>(tb.y), static_cast<float>(tb.w), static_cast<float>(tb.h));
+        RECT tbr{tb.x, tb.y, tb.right(), tb.bottom()};
         if (g_app.hoverTheme) {
-            COLORREF hb = fl::is_dark() ? fl::blend(p.sidebar, RGB(255, 255, 255), 7) : fl::blend(p.sidebar, RGB(0, 0, 0), 5);
-            fl::fill_round(g, tbf.X, tbf.Y, tbf.Width, tbf.Height, static_cast<float>(fl::scale_px(6)), fl::col(hb));
+            COLORREF hb = fl::is_dark() ? fl::blend(p.sidebar, RGB(255, 255, 255), 7)
+                                        : fl::blend(p.sidebar, RGB(0, 0, 0), 5);
+            fl::gdi_fill(mem, tbr, hb);
         }
-        fl::draw_icon(g, fl::ICON_THEME, tbf.X + static_cast<float>(fl::scale_px(10)), tbf.Y + (tbf.Height - isz) / 2.0f, isz,
-                      fl::col(p.textSecondary), 1.6f);
-        Gdiplus::RectF tbr(tbf.X + static_cast<float>(fl::scale_px(36)), tbf.Y,
-                           tbf.Width - static_cast<float>(fl::scale_px(40)), tbf.Height);
-        fl::text(g, mem, widen(side_theme_text()), tbr, fs.caption, fl::col(p.textSecondary),
-                 fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+        RECT tr{tb.x + fl::scale_px(12), tb.y, tb.right() - fl::scale_px(8), tb.bottom()};
+        fl::gdi_draw_text(mem, widen(side_theme_text()), tr, fs.caption, p.textSecondary,
+                          DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    }
 
-        // Running status + status message in sidebar bottom
+    // Running status + status message in sidebar bottom
+    {
         uilayout::Rect sa = uilayout::sidebar_status_area(sidebar_w, H, g_app.dpi);
         int total = static_cast<int>(g_app.distros.size());
         int running = 0;
         for (const wsl::Distro& d : g_app.distros) {
             if (d.running) ++running;
         }
-        float dot = static_cast<float>(fl::scale_px(8));
-        Gdiplus::SolidBrush dot_brush(fl::col(running > 0 ? p.success : p.textMuted));
-        g.FillEllipse(&dot_brush, static_cast<float>(sa.x), static_cast<float>(sa.y + fl::scale_px(4)), dot, dot);
-        Gdiplus::RectF sr(static_cast<float>(sa.x + fl::scale_px(14)), static_cast<float>(sa.y),
-                          static_cast<float>(sa.w - fl::scale_px(14)), static_cast<float>(fl::scale_px(20)));
-        fl::text(g, mem, widen(trf("side.running", {std::to_string(running), std::to_string(total)})), sr, fs.caption,
-                 fl::col(p.textSecondary), fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+        int dot = fl::scale_px(8);
+        int cap_h = fl::line_height(fs.caption);
+        HBRUSH dot_brush = CreateSolidBrush(running > 0 ? p.success : p.textMuted);
+        HGDIOBJ oldb = SelectObject(mem, dot_brush);
+        HGDIOBJ oldp = SelectObject(mem, GetStockObject(NULL_PEN));
+        Ellipse(mem, sa.x, sa.y + (cap_h - dot) / 2, sa.x + dot, sa.y + (cap_h - dot) / 2 + dot);
+        SelectObject(mem, oldb);
+        SelectObject(mem, oldp);
+        DeleteObject(dot_brush);
+        RECT sr{sa.x + dot + fl::scale_px(6), sa.y, sa.right(), sa.y + cap_h};
+        fl::gdi_draw_text(mem, widen(trf("side.running", {std::to_string(running), std::to_string(total)})), sr,
+                          fs.caption, p.textSecondary, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         if (!g_app.statusText.empty()) {
-            Gdiplus::RectF msgr(static_cast<float>(sa.x), static_cast<float>(sa.y + fl::scale_px(22)),
-                                static_cast<float>(sa.w), static_cast<float>(sa.h - fl::scale_px(22)));
-            fl::text(g, mem, widen(g_app.statusText), msgr, fs.caption, fl::col(p.textMuted),
-                     fl::TF_LEFT | fl::TF_WRAP | fl::TF_ELLIPSIS);
+            RECT msgr{sa.x, sa.y + cap_h + fl::scale_px(2), sa.right(), sa.bottom()};
+            fl::gdi_draw_text(mem, widen(g_app.statusText), msgr, fs.caption, p.textMuted,
+                              DT_WORDBREAK | DT_EDITCONTROL);
         }
+    }
 
-        // Page header (title + subtitle)
+    // Page header (title + subtitle)
+    {
         int text_w = g_app.headerRect.right - g_app.headerRect.left - g_app.headerButtonsWidth - fl::scale_px(16);
         if (text_w < fl::scale_px(120)) text_w = fl::scale_px(120);
-        Gdiplus::RectF ht(static_cast<float>(g_app.headerRect.left), static_cast<float>(g_app.headerRect.top - fl::scale_px(2)),
-                          static_cast<float>(text_w), static_cast<float>(fl::scale_px(32)));
-        fl::text(g, mem, widen(trs(kTabKeys[g_app.currentPage])), ht, fs.heading, fl::col(p.text),
-                 fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
-        Gdiplus::RectF hs(static_cast<float>(g_app.headerRect.left), static_cast<float>(g_app.headerRect.top + fl::scale_px(30)),
-                          static_cast<float>(text_w), static_cast<float>(fl::scale_px(22)));
-        fl::text(g, mem, widen(trs(kPageSubKeys[g_app.currentPage])), hs, fs.caption, fl::col(p.textMuted),
-                 fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+        int head_h = fl::line_height(fs.heading);
+        int cap_h = fl::line_height(fs.caption);
+        RECT ht{g_app.headerRect.left, g_app.headerRect.top, g_app.headerRect.left + text_w,
+                g_app.headerRect.top + head_h};
+        fl::gdi_draw_text(mem, widen(trs(kTabKeys[g_app.currentPage])), ht, fs.heading, p.text,
+                          DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+        RECT hs{g_app.headerRect.left, ht.bottom + fl::scale_px(2), g_app.headerRect.left + text_w,
+                ht.bottom + fl::scale_px(2) + cap_h};
+        fl::gdi_draw_text(mem, widen(trs(kPageSubKeys[g_app.currentPage])), hs, fs.caption, p.textMuted,
+                          DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    }
 
-        // Dock panel
-        Gdiplus::RectF dr(static_cast<float>(g_app.dockRect.left), static_cast<float>(g_app.dockRect.top),
-                          static_cast<float>(g_app.dockRect.right - g_app.dockRect.left),
-                          static_cast<float>(g_app.dockRect.bottom - g_app.dockRect.top));
-        fl::fill_round(g, dr.X + 0.5f, dr.Y + 0.5f, dr.Width - 1.0f, dr.Height - 1.0f, static_cast<float>(fl::scale_px(8)),
-                       fl::col(p.surface));
-        fl::stroke_round(g, dr.X + 0.5f, dr.Y + 0.5f, dr.Width - 1.0f, dr.Height - 1.0f, static_cast<float>(fl::scale_px(8)),
-                         fl::col(p.border), 1.0f);
+    // Dock panel (flat surface with a 1 px border)
+    {
+        RECT dr{g_app.dockRect.left, g_app.dockRect.top, g_app.dockRect.right, g_app.dockRect.bottom};
+        fl::gdi_fill(mem, dr, p.surface);
+        fl::gdi_frame(mem, dr, p.border, 1);
 
-        fl::text(g, mem, widen(trs("lbl.command_preview")),
-                 Gdiplus::RectF(static_cast<float>(g_app.previewLabelRect.left), static_cast<float>(g_app.previewLabelRect.top),
-                                static_cast<float>(g_app.previewLabelRect.right - g_app.previewLabelRect.left),
-                                static_cast<float>(g_app.previewLabelRect.bottom - g_app.previewLabelRect.top)),
-                 fs.caption, fl::col(p.textSecondary), fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+        RECT plr{g_app.previewLabelRect.left, g_app.previewLabelRect.top, g_app.previewLabelRect.right,
+                 g_app.previewLabelRect.bottom};
+        fl::gdi_draw_text(mem, widen(trs("lbl.command_preview")), plr, fs.caption, p.textSecondary,
+                          DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 
         // Status / exit-code pill
         COLORREF pill_bg = p.pillNeutralBg;
@@ -640,49 +690,45 @@ void paint_frame(HDC dc)
         std::string pill_text = trs("status.ready");
         if (g_app.runningTasks > 0) {
             pill_bg = p.pillAccentBg;
-            pill_fg = fl::is_dark() ? p.accent : p.accent;
+            pill_fg = p.accent;
             pill_text = trs("status.running_short");
         } else if (g_app.haveLastExit) {
             pill_bg = g_app.lastTaskOk ? p.pillSuccessBg : p.pillDangerBg;
             pill_fg = g_app.lastTaskOk ? p.pillSuccessText : p.pillDangerText;
             pill_text = trf("status.exit_code", {std::to_string(g_app.lastExitCode)});
         }
-        Gdiplus::RectF pf(static_cast<float>(g_app.pillRect.left), static_cast<float>(g_app.pillRect.top + fl::scale_px(3)),
-                          static_cast<float>(g_app.pillRect.right - g_app.pillRect.left),
-                          static_cast<float>(g_app.pillRect.bottom - g_app.pillRect.top - fl::scale_px(6)));
-        fl::fill_round(g, pf.X, pf.Y, pf.Width, pf.Height, pf.Height / 2.0f, fl::col(pill_bg));
-        fl::text(g, mem, widen(pill_text), pf, fs.caption, fl::col(pill_fg),
-                 fl::TF_CENTER | fl::TF_VCENTER | fl::TF_ELLIPSIS);
+        int inset = fl::scale_px(3);
+        RECT pf{g_app.pillRect.left, g_app.pillRect.top + inset, g_app.pillRect.right,
+                g_app.pillRect.bottom - inset};
+        if (pf.bottom > pf.top) {
+            fl::gdi_fill(mem, pf, pill_bg);
+            fl::gdi_draw_text(mem, widen(pill_text), pf, fs.caption, pill_fg,
+                              DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_END_ELLIPSIS);
+        }
 
         if (g_app.dockExpanded) {
-            fl::text(g, mem, widen(trs("lbl.output_log")),
-                     Gdiplus::RectF(static_cast<float>(g_app.logLabelRect.left),
-                                    static_cast<float>(g_app.logLabelRect.top),
-                                    static_cast<float>(g_app.logLabelRect.right - g_app.logLabelRect.left),
-                                    static_cast<float>(g_app.logLabelRect.bottom - g_app.logLabelRect.top)),
-                     fs.caption, fl::col(p.textSecondary), fl::TF_LEFT | fl::TF_VCENTER | fl::TF_ELLIPSIS);
-            // Indeterminate progress bar at the bottom edge while a command runs
+            RECT llr{g_app.logLabelRect.left, g_app.logLabelRect.top, g_app.logLabelRect.right,
+                     g_app.logLabelRect.bottom};
+            fl::gdi_draw_text(mem, widen(trs("lbl.output_log")), llr, fs.caption, p.textSecondary,
+                              DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
             if (g_app.runningTasks > 0) {
-                float bar_left = dr.X + static_cast<float>(fl::scale_px(12));
-                float bar_right = dr.X + dr.Width - static_cast<float>(fl::scale_px(12));
-                float avail = bar_right - bar_left;
-                float bar_w = avail * 0.28f;
-                float phase = static_cast<float>(GetTickCount() % 1400) / 1400.0f;
-                float bx = bar_left + phase * (avail + bar_w) - bar_w;
-                float clip_l = bx < bar_left ? bar_left : bx;
-                float clip_r = bx + bar_w > bar_right ? bar_right : bx + bar_w;
-                if (clip_r > clip_l) {
-                    fl::fill_round(g, clip_l, dr.Y + dr.Height - static_cast<float>(fl::scale_px(7)), clip_r - clip_l,
-                                   static_cast<float>(fl::scale_px(3)), 1.5f, fl::col(p.accent));
+                int bar_left = dr.left + fl::scale_px(12);
+                int bar_right = dr.right - fl::scale_px(12);
+                int avail = bar_right - bar_left;
+                if (avail > 0) {
+                    int bar_w = avail * 28 / 100;
+                    if (bar_w < fl::scale_px(12)) bar_w = fl::scale_px(12);
+                    int phase = static_cast<int>(GetTickCount() % 1400);
+                    int bx = bar_left + static_cast<int>((static_cast<long long>(avail + bar_w) * phase) / 1400) - bar_w;
+                    int clip_l = bx < bar_left ? bar_left : bx;
+                    int clip_r = bx + bar_w > bar_right ? bar_right : bx + bar_w;
+                    if (clip_r > clip_l) {
+                        RECT pb{clip_l, dr.bottom - fl::scale_px(7), clip_r, dr.bottom - fl::scale_px(4)};
+                        fl::gdi_fill(mem, pb, p.accent);
+                    }
                 }
             }
         }
-    }
-
-    // App icon (drawn after GDI+ so DrawIconEx works on the same memory DC)
-    if (g_app.iconAppLarge) {
-        uilayout::Rect app_area = uilayout::sidebar_app_area(sidebar_w, g_app.dpi);
-        DrawIconEx(mem, app_area.x, app_area.y + fl::scale_px(2), g_app.iconAppLarge, icon_sz, icon_sz, 0, nullptr, DI_NORMAL);
     }
 
     BitBlt(dc, 0, 0, W, H, mem, 0, 0, SRCCOPY);
@@ -1299,12 +1345,12 @@ void enable_ctrl(HWND h, bool enabled)
 
 HWND make_header_button(int page, int id, const std::string& text, fl::BtnStyle style)
 {
-    HWND h = CreateWindowExW(0, fl::kButtonClass, widen(text).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0,
-                             fl::scale_px(80), fl::scale_px(32), g_app.hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
-                             g_app.inst, nullptr);
+    HWND h = CreateWindowExW(0, fl::kButtonClass, widen(text).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                             0, 0, fl::scale_px(80), fl::scale_px(32), g_app.hwnd,
+                             reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_app.inst, nullptr);
     if (h) {
-        fl::set_button_style(h, style);
         fl::set_font_kind(h, fl::FK_BODY);
+        fl::set_button_style(h, style);
         if (page >= 0 && page < PAGE_COUNT) g_app.headerControls[page].push_back(h);
     }
     return h;
@@ -1578,7 +1624,7 @@ void route_mouse_wheel(WPARAM wp, LPARAM lp)
         wchar_t cls[64] = {0};
         GetClassNameW(cur, cls, 63);
         if (wcscmp(cls, WC_LISTVIEWW) == 0 || wcscmp(cls, L"ComboBox") == 0 || wcscmp(cls, L"ComboBoxEx32") == 0 ||
-            wcscmp(cls, L"FluentDistroList") == 0 || wcscmp(cls, fl::kHostClass) == 0) {
+            wcscmp(cls, fl::kHostClass) == 0) {
             SendMessageW(cur, WM_MOUSEWHEEL, wp, lp);
             return;
         }

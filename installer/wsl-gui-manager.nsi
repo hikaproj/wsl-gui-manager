@@ -20,7 +20,7 @@ ${Using:StrFunc} StrStr
 ${Using:StrFunc} UnStrStr
 
 !define APP_NAME "WSL GUI Manager"
-!define APP_VERSION "1.1.1"
+!define APP_VERSION "1.1.2"
 ; First release that understands the --quit option. Older builds (e.g. 1.0.0)
 ; ignore --quit and would open a new GUI window, so they must never be run with it.
 !define QUIT_MIN_VERSION "1.1.0"
@@ -43,7 +43,7 @@ InstallDir "$LOCALAPPDATA\Programs\WSL GUI Manager"
 InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
 BrandingText "${APP_PUBLISHER} - ${APP_NAME}"
 
-VIProductVersion "1.1.1.0"
+VIProductVersion "1.1.2.0"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "CompanyName" "${APP_PUBLISHER}"
 VIAddVersionKey "FileDescription" "${APP_NAME} Setup"

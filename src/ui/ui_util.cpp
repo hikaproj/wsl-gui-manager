@@ -158,12 +158,13 @@ HWND make_heading(HWND parent, int id, const std::string& text)
 
 HWND make_button_style(HWND parent, int id, const std::string& text, fl::BtnStyle style)
 {
-    HWND h = CreateWindowExW(0, fl::kButtonClass, widen(text).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+    HWND h = CreateWindowExW(0, fl::kButtonClass, widen(text).c_str(),
+                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
                              0, 0, 10, 10, factory_parent(parent), reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
                              g_app.inst, nullptr);
     if (h) {
-        fl::set_button_style(h, style);
         fl::set_font_kind(h, fl::FK_BODY);
+        fl::set_button_style(h, style);
     }
     return register_created(h);
 }
@@ -176,7 +177,8 @@ HWND make_button(HWND parent, int id, const std::string& text, int style)
 
 HWND make_check(HWND parent, int id, const std::string& text)
 {
-    HWND h = CreateWindowExW(0, fl::kToggleClass, widen(text).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+    HWND h = CreateWindowExW(0, fl::kToggleClass, widen(text).c_str(),
+                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX | BS_MULTILINE,
                              0, 0, 10, 10, factory_parent(parent), reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
                              g_app.inst, nullptr);
     if (h) fl::set_font_kind(h, fl::FK_BODY);
@@ -238,15 +240,21 @@ void lv_set_columns(HWND lv, const std::vector<std::pair<std::string, int>>& col
     ListView_DeleteAllItems(lv);
     while (ListView_DeleteColumn(lv, 0)) {
     }
+    HDC dc = GetDC(lv);
+    HFONT f = fl::fonts().body;
     for (size_t i = 0; i < cols.size(); ++i) {
         std::wstring title = widen(cols[i].first);
+        int need = fl::text_width(dc, title, f) + S(28);
+        int w = S(cols[i].second);
+        if (w < need) w = need;
         LVCOLUMNW col{};
         col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
-        col.cx = S(cols[i].second);
+        col.cx = w;
         col.pszText = &title[0];
         col.iSubItem = static_cast<int>(i);
         SendMessageW(lv, LVM_INSERTCOLUMNW, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(&col));
     }
+    if (dc) ReleaseDC(lv, dc);
 }
 
 void lv_clear(HWND lv)
@@ -490,6 +498,120 @@ int measure_text_width(HWND hwnd, const std::string& utf8, HFONT font)
     return sz.cx;
 }
 
+// ---------------------------------------------------------------------------
+// Font-metric helpers
+
+int line_h_for(HWND ctrl)
+{
+    HFONT f = nullptr;
+    if (ctrl) {
+        f = reinterpret_cast<HFONT>(SendMessageW(ctrl, WM_GETFONT, 0, 0));
+        if (!f) f = fl::font_for_kind(fl::get_font_kind(ctrl));
+    }
+    if (!f) f = fl::fonts().body;
+    return fl::line_height(f);
+}
+
+int text_w_for(HWND ctrl, const std::string& utf8)
+{
+    if (!ctrl) return 0;
+    HDC dc = GetDC(ctrl);
+    if (!dc) return 0;
+    HFONT f = reinterpret_cast<HFONT>(SendMessageW(ctrl, WM_GETFONT, 0, 0));
+    if (!f) f = fl::fonts().body;
+    int w = fl::text_width(dc, widen(utf8), f);
+    ReleaseDC(ctrl, dc);
+    return w;
+}
+
+int ui_body_line_h() { return fl::line_height_kind(fl::FK_BODY); }
+int ui_caption_line_h() { return fl::line_height_kind(fl::FK_CAPTION); }
+int ui_section_line_h() { return fl::line_height_kind(fl::FK_SECTION); }
+int ui_heading_line_h() { return fl::line_height_kind(fl::FK_HEADING); }
+
+int ui_button_h()
+{
+    int h = ui_body_line_h() + S(12);
+    int min_h = S(30);
+    return h > min_h ? h : min_h;
+}
+
+int ui_field_h()
+{
+    int h = ui_body_line_h() + S(10);
+    int min_h = S(26);
+    return h > min_h ? h : min_h;
+}
+
+int wrap_h_for(HWND ctrl, int width)
+{
+    if (!ctrl || width <= 0) return 0;
+    HFONT f = reinterpret_cast<HFONT>(SendMessageW(ctrl, WM_GETFONT, 0, 0));
+    if (!f) f = fl::fonts().body;
+    std::wstring text = get_window_text_w(ctrl);
+    int h = fl::wrapped_text_height(text, width, f);
+    int lh = fl::line_height(f);
+    if (h < lh) h = lh;
+    return h + S(2);
+}
+
+int checkbox_h(HWND chk, int width)
+{
+    if (!chk) return ui_button_h();
+    int glyph = S(24);
+    int text_w = width - glyph;
+    if (text_w < S(40)) text_w = S(40);
+    int h = wrap_h_for(chk, text_w) + S(4);
+    int min_h = line_h_for(chk) + S(8);
+    if (h < min_h) h = min_h;
+    return h;
+}
+
+int button_w_fit(HWND btn, int min_w)
+{
+    int w = 0;
+    if (btn) {
+        std::wstring label = get_window_text_w(btn);
+        HDC dc = GetDC(btn);
+        if (dc) {
+            HFONT f = reinterpret_cast<HFONT>(SendMessageW(btn, WM_GETFONT, 0, 0));
+            if (!f) f = fl::fonts().body;
+            w = fl::text_width(dc, label, f);
+            ReleaseDC(btn, dc);
+        }
+    }
+    w += S(28);
+    if (w < min_w) w = min_w;
+    if (w < S(64)) w = S(64);
+    return w;
+}
+
+int max_label_width(const std::vector<HWND>& labels, int min_w)
+{
+    int w = min_w;
+    for (HWND lbl : labels) {
+        if (!lbl) continue;
+        std::wstring text = get_window_text_w(lbl);
+        HDC dc = GetDC(lbl);
+        if (!dc) continue;
+        HFONT f = reinterpret_cast<HFONT>(SendMessageW(lbl, WM_GETFONT, 0, 0));
+        if (!f) f = fl::fonts().body;
+        int tw = fl::text_width(dc, text, f);
+        ReleaseDC(lbl, dc);
+        if (tw > w) w = tw;
+    }
+    return w;
+}
+
+void move_label(HWND lbl, int x, int row_y, int row_h, int w)
+{
+    if (!lbl) return;
+    int lh = line_h_for(lbl) + S(2);
+    int y = row_y + (row_h - lh) / 2;
+    if (y < row_y) y = row_y;
+    MoveWindow(lbl, x, y, w, lh, TRUE);
+}
+
 int flow_buttons(HWND parent, const std::vector<HWND>& buttons, int x, int y, int max_x, int row_h, int gap_x, int gap_y)
 {
     int cx = x;
@@ -497,10 +619,7 @@ int flow_buttons(HWND parent, const std::vector<HWND>& buttons, int x, int y, in
     bool any_in_row = false;
     for (HWND b : buttons) {
         if (!b) continue;
-        std::wstring label = get_window_text_w(b);
-        int text_w = measure_text_width(parent, narrow(label), fl::fonts().bodyBold);
-        int bw = text_w + S(32);
-        if (bw < S(80)) bw = S(80);
+        int bw = button_w_fit(b, S(80));
         if (any_in_row && cx + bw > max_x) {
             cx = x;
             cy += row_h + gap_y;
@@ -540,30 +659,46 @@ LRESULT CALLBACK prompt_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         RECT rc{};
         GetClientRect(hwnd, &rc);
         int pad = S(18);
+        int bh = ui_button_h();
+        int fh = ui_field_h();
+        int label_h = fl::wrapped_text_height(widen(st->label), rc.right - pad * 2, fl::fonts().body) + S(2);
+        if (label_h < fl::line_height_kind(fl::FK_BODY) + S(2)) label_h = fl::line_height_kind(fl::FK_BODY) + S(2);
         st->label_w = CreateWindowExW(0, L"STATIC", widen(st->label).c_str(), WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX,
-                                      pad, pad, rc.right - pad * 2, S(40), hwnd, nullptr, g_app.inst, nullptr);
+                                      pad, pad, rc.right - pad * 2, label_h, hwnd, nullptr, g_app.inst, nullptr);
+        fl::set_font_kind(st->label_w, fl::FK_BODY);
+        int edit_y = pad + label_h + S(8);
         st->edit = CreateWindowExW(0, L"EDIT", widen(st->value).c_str(),
                                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | WS_BORDER,
-                                   pad, pad + S(34), rc.right - pad * 2, S(30), hwnd,
+                                   pad, edit_y, rc.right - pad * 2, fh, hwnd,
                                    reinterpret_cast<HMENU>(101), g_app.inst, nullptr);
+        fl::set_font_kind(st->edit, fl::FK_BODY);
         SendMessageW(st->edit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(8), S(8)));
         SetWindowSubclass(st->edit, edit_subclass_proc, 1, 0);
-        int bw = S(88);
-        int bh = S(32);
+        std::string ok_text = i18n::tr(g_app.lang, "btn.ok");
+        std::string cancel_text = i18n::tr(g_app.lang, "btn.cancel");
+        int bw_ok = S(88), bw_cancel = S(88);
+        {
+            HDC dc = GetDC(hwnd);
+            if (dc) {
+                int tw1 = fl::text_width(dc, widen(ok_text), fl::fonts().body) + S(32);
+                int tw2 = fl::text_width(dc, widen(cancel_text), fl::fonts().body) + S(32);
+                if (tw1 > bw_ok) bw_ok = tw1;
+                if (tw2 > bw_cancel) bw_cancel = tw2;
+                ReleaseDC(hwnd, dc);
+            }
+        }
         int by = rc.bottom - pad - bh;
-        st->ok = CreateWindowExW(0, fl::kButtonClass, widen(i18n::tr(g_app.lang, "btn.ok")).c_str(),
-                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-                                 rc.right - pad - bw * 2 - S(8), by, bw, bh, hwnd,
+        st->ok = CreateWindowExW(0, fl::kButtonClass, widen(ok_text).c_str(),
+                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                                 rc.right - pad - bw_ok - bw_cancel - S(8), by, bw_ok, bh, hwnd,
                                  reinterpret_cast<HMENU>(IDOK), g_app.inst, nullptr);
-        st->cancel = CreateWindowExW(0, fl::kButtonClass, widen(i18n::tr(g_app.lang, "btn.cancel")).c_str(),
-                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-                                     rc.right - pad - bw, by, bw, bh, hwnd,
+        st->cancel = CreateWindowExW(0, fl::kButtonClass, widen(cancel_text).c_str(),
+                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                                     rc.right - pad - bw_cancel, by, bw_cancel, bh, hwnd,
                                      reinterpret_cast<HMENU>(IDCANCEL), g_app.inst, nullptr);
-        if (st->ok) fl::set_button_style(st->ok, fl::BtnStyle::Primary);
-        fl::set_font_kind(st->label_w, fl::FK_BODY);
-        fl::set_font_kind(st->edit, fl::FK_BODY);
         fl::set_font_kind(st->ok, fl::FK_BODY);
         fl::set_font_kind(st->cancel, fl::FK_BODY);
+        if (st->ok) fl::set_button_style(st->ok, fl::BtnStyle::Primary);
         SetFocus(st->edit);
         SendMessageW(st->edit, EM_SETSEL, 0, -1);
         return 0;
@@ -652,7 +787,16 @@ bool prompt_input(HWND parent, const std::string& title, const std::string& labe
     st.label = label;
     st.value = *value;
     int wpx = S(460);
-    int hpx = S(184);
+    int pad = S(18);
+    int label_h = fl::wrapped_text_height(widen(label), wpx - pad * 2, fl::fonts().body) + S(2);
+    int min_label_h = fl::line_height_kind(fl::FK_BODY) + S(2);
+    if (label_h < min_label_h) label_h = min_label_h;
+    int client_h = pad + label_h + S(8) + ui_field_h() + S(14) + ui_button_h() + pad;
+    RECT adj{0, 0, wpx, client_h};
+    DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
+    AdjustWindowRectEx(&adj, style, FALSE, WS_EX_DLGMODALFRAME);
+    int hpx = adj.bottom - adj.top;
+    wpx = adj.right - adj.left;
     RECT prc{};
     if (parent) GetWindowRect(parent, &prc);
     int x = parent ? prc.left + ((prc.right - prc.left) - wpx) / 2 : CW_USEDEFAULT;

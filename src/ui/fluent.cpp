@@ -1,5 +1,11 @@
-// WSL GUI Manager - Fluent Design UI toolkit implementation
+// WSL GUI Manager - Native Windows control toolkit implementation
 // Copyright (c) 2026 Hikaproj - MIT License
+//
+// The UI deliberately uses Windows standard controls (WC_BUTTONW push buttons
+// and BS_AUTOCHECKBOX check boxes, EDIT, COMBOBOX, LISTVIEW with the Explorer
+// theme) and plain GDI drawing on opaque, FillRect-initialised surfaces.
+// No GDI+ custom control paint and no transparent/alpha overlays remain, so
+// controls can never show an unpainted black bitmap.
 #include "fluent.h"
 #include "ui_util.h"
 
@@ -14,7 +20,6 @@ namespace fl {
 
 namespace {
 
-ULONG_PTR g_gdi_token = 0;
 bool g_inited = false;
 
 wsltheme::Mode g_mode = wsltheme::Mode::System;
@@ -46,23 +51,13 @@ HMODULE g_ux = nullptr;
 PFN_SetPreferredAppMode p_SetPreferredAppMode = nullptr;
 PFN_AllowDarkModeForWindow p_AllowDarkModeForWindow = nullptr;
 PFN_FlushMenuThemes p_FlushMenuThemes = nullptr;
-bool g_ux_applied = false;
 
-HFONT create_font(const wchar_t* face, int pt, int weight)
-{
-    LOGFONTW lf{};
-    lf.lfHeight = -MulDiv(pt, g_dpi, 72);
-    lf.lfWeight = weight;
-    lf.lfCharSet = DEFAULT_CHARSET;
-    lf.lfQuality = CLEARTYPE_QUALITY;
-    lf.lfOutPrecision = OUT_DEFAULT_PRECIS;
-    lf.lfClipPrecision = CLIP_DEFAULT_PRECIS;
-    wcsncpy(lf.lfFaceName, face, LF_FACESIZE - 1);
-    return CreateFontIndirectW(&lf);
-}
+constexpr const wchar_t* kPropFontKind = L"fl_font_kind";
+constexpr const wchar_t* kPropMuted = L"fl_muted";
+constexpr const wchar_t* kPropLog = L"fl_log";
+constexpr const wchar_t* kPropBtnStyle = L"fl_btn_style";
 
 struct EnumFaceCtx {
-    const wchar_t* name;
     bool found = false;
 };
 
@@ -75,7 +70,7 @@ int CALLBACK enum_face_proc(const LOGFONTW*, const TEXTMETRICW*, DWORD, LPARAM l
 
 bool face_exists(const wchar_t* name)
 {
-    EnumFaceCtx ctx{name, false};
+    EnumFaceCtx ctx{false};
     HDC dc = GetDC(nullptr);
     if (!dc) return false;
     LOGFONTW lf{};
@@ -100,13 +95,13 @@ const wchar_t* pick_ui_face()
     unsigned primary = lang & 0x3FF;
     std::vector<const wchar_t*> list;
     if (primary == 0x11) { // Japanese
-        list = {L"Yu Gothic UI", L"Segoe UI Variable Text", L"Meiryo UI", L"Segoe UI"};
+        list = {L"Yu Gothic UI", L"Meiryo UI", L"Segoe UI"};
     } else if (primary == 0x04) { // Chinese
-        list = {L"Microsoft YaHei UI", L"Segoe UI Variable Text", L"Segoe UI"};
+        list = {L"Microsoft YaHei UI", L"Segoe UI"};
     } else if (primary == 0x12) { // Korean
-        list = {L"Malgun Gothic", L"Segoe UI Variable Text", L"Segoe UI"};
+        list = {L"Malgun Gothic", L"Segoe UI"};
     } else {
-        list = {L"Segoe UI Variable Text", L"Segoe UI"};
+        list = {L"Segoe UI"};
     }
     return pick_face(list);
 }
@@ -160,8 +155,8 @@ void build_palettes()
         l.sidebarBorder = RGB(224, 224, 224);
         l.surface = RGB(255, 255, 255);
         l.surfaceAlt = RGB(249, 249, 249);
-        l.border = RGB(229, 229, 229);
-        l.borderStrong = RGB(207, 207, 207);
+        l.border = RGB(222, 222, 222);
+        l.borderStrong = RGB(196, 196, 196);
         l.text = RGB(26, 26, 26);
         l.textSecondary = RGB(82, 82, 82);
         l.textMuted = RGB(112, 112, 112);
@@ -300,462 +295,64 @@ void load_dynamic_libs()
 
 void apply_app_mode()
 {
-    if (!p_SetPreferredAppMode || g_ux_applied) return;
+    if (!p_SetPreferredAppMode) return;
     int pref = 1; // AllowDark: let Windows choose for system mode
     if (g_mode == wsltheme::Mode::Dark) pref = 2;       // ForceDark
     else if (g_mode == wsltheme::Mode::Light) pref = 3; // ForceLight
     p_SetPreferredAppMode(pref);
     if (p_FlushMenuThemes) p_FlushMenuThemes();
-    g_ux_applied = true;
+}
+
+bool is_checkbox_button(HWND hwnd)
+{
+    LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE) & BS_TYPEMASK;
+    return style == BS_CHECKBOX || style == BS_AUTOCHECKBOX || style == BS_3STATE || style == BS_AUTO3STATE ||
+           style == BS_RADIOBUTTON || style == BS_AUTORADIOBUTTON;
 }
 
 void maybe_apply_dark_to_window(HWND hwnd)
 {
+    if (!hwnd) return;
     if (p_AllowDarkModeForWindow) p_AllowDarkModeForWindow(hwnd, g_dark ? TRUE : FALSE);
     wchar_t cls[64] = {0};
     GetClassNameW(hwnd, cls, 63);
     if (wcscmp(cls, L"Edit") == 0 || wcscmp(cls, L"ComboBox") == 0 || wcscmp(cls, L"ComboBoxEx32") == 0) {
-        SetWindowTheme(hwnd, g_dark ? L"DarkMode_CFD" : nullptr, nullptr);
+        if (g_dark) SetWindowTheme(hwnd, L"DarkMode_CFD", nullptr);
+        else SetWindowTheme(hwnd, nullptr, nullptr);
     } else if (wcscmp(cls, WC_LISTVIEWW) == 0) {
         SetWindowTheme(hwnd, g_dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
         ListView_SetBkColor(hwnd, g_pal.surface);
         ListView_SetTextBkColor(hwnd, g_pal.surface);
         ListView_SetTextColor(hwnd, g_pal.text);
-        if (g_dark) {
-            HWND hdr = ListView_GetHeader(hwnd);
-            if (hdr) {
+        HWND hdr = ListView_GetHeader(hwnd);
+        if (hdr) {
+            if (g_dark) {
                 SetWindowTheme(hdr, L"DarkMode_ItemsView", nullptr);
                 if (p_AllowDarkModeForWindow) p_AllowDarkModeForWindow(hdr, TRUE);
+            } else {
+                SetWindowTheme(hdr, L"Explorer", nullptr);
             }
         }
         InvalidateRect(hwnd, nullptr, TRUE);
+    } else if (wcscmp(cls, L"Button") == 0) {
+        if (g_dark) {
+            SetWindowTheme(hwnd, L"DarkMode_Explorer", nullptr);
+        } else if (is_checkbox_button(hwnd)) {
+            SetWindowTheme(hwnd, nullptr, nullptr);
+        } else {
+            SetWindowTheme(hwnd, L"Explorer", nullptr);
+        }
+        InvalidateRect(hwnd, nullptr, TRUE);
+    } else if (wcscmp(cls, L"ScrollBar") == 0) {
+        SetWindowTheme(hwnd, g_dark ? L"DarkMode_Explorer" : nullptr, nullptr);
     }
     InvalidateRect(hwnd, nullptr, FALSE);
-}
-
-// ---------------------------------------------------------------------------
-// Button control
-
-struct BtnData {
-    std::wstring text;
-    BtnStyle style = BtnStyle::Secondary;
-    Icon icon = ICON_NONE;
-    bool hover = false;
-    bool pressed = false;
-    bool focused = false;
-    HFONT font = nullptr;
-};
-
-constexpr const wchar_t* kPropFontKind = L"fl_font_kind";
-constexpr const wchar_t* kPropMuted = L"fl_muted";
-constexpr const wchar_t* kPropLog = L"fl_log";
-
-void btn_click(HWND hwnd)
-{
-    HWND parent = GetParent(hwnd);
-    int id = GetDlgCtrlID(hwnd);
-    if (parent) {
-        SendMessageW(parent, WM_COMMAND, MAKEWPARAM(id, BN_CLICKED), reinterpret_cast<LPARAM>(hwnd));
-    }
-}
-
-LRESULT CALLBACK button_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
-{
-    BtnData* d = reinterpret_cast<BtnData*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-    switch (msg) {
-    case WM_NCCREATE: {
-        d = new BtnData();
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(d));
-        return DefWindowProcW(hwnd, msg, wp, lp);
-    }
-    case WM_NCDESTROY: {
-        delete d;
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
-        return DefWindowProcW(hwnd, msg, wp, lp);
-    }
-    case WM_ERASEBKGND:
-        return 1;
-    case WM_SETTEXT: {
-        if (d && lp) d->text = reinterpret_cast<const wchar_t*>(lp);
-        InvalidateRect(hwnd, nullptr, FALSE);
-        return TRUE;
-    }
-    case WM_GETTEXT: {
-        if (!d) return 0;
-        size_t n = static_cast<size_t>(wp);
-        if (lp == 0 || n == 0) return 0;
-        wcsncpy(reinterpret_cast<wchar_t*>(lp), d->text.c_str(), n - 1);
-        reinterpret_cast<wchar_t*>(lp)[n - 1] = L'\0';
-        return static_cast<LRESULT>(wcslen(reinterpret_cast<wchar_t*>(lp)));
-    }
-    case WM_GETTEXTLENGTH:
-        return d ? static_cast<LRESULT>(d->text.size()) : 0;
-    case kMsgButtonStyle:
-        if (d) d->style = static_cast<BtnStyle>(wp);
-        InvalidateRect(hwnd, nullptr, FALSE);
-        return 0;
-    case kMsgButtonIcon:
-        if (d) d->icon = static_cast<Icon>(wp);
-        InvalidateRect(hwnd, nullptr, FALSE);
-        return 0;
-    case WM_SETFONT:
-        if (d) d->font = reinterpret_cast<HFONT>(wp);
-        if (LOWORD(lp)) InvalidateRect(hwnd, nullptr, FALSE);
-        return 0;
-    case WM_GETFONT:
-        return d ? reinterpret_cast<LRESULT>(d->font) : 0;
-    case WM_GETDLGCODE:
-        return DLGC_BUTTON | DLGC_WANTCHARS;
-    case WM_ENABLE:
-        InvalidateRect(hwnd, nullptr, FALSE);
-        break;
-    case WM_SETFOCUS:
-    case WM_KILLFOCUS:
-        if (d) d->focused = (msg == WM_SETFOCUS);
-        InvalidateRect(hwnd, nullptr, FALSE);
-        return 0;
-    case WM_MOUSEMOVE: {
-        if (!d) break;
-        if (!d->hover) {
-            TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
-            TrackMouseEvent(&tme);
-            d->hover = true;
-            InvalidateRect(hwnd, nullptr, FALSE);
-        }
-        if (d->pressed) {
-            POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
-            RECT rc;
-            GetClientRect(hwnd, &rc);
-            InvalidateRect(hwnd, nullptr, FALSE);
-            (void)pt;
-            (void)rc;
-        }
-        return 0;
-    }
-    case WM_MOUSELEAVE:
-        if (d) {
-            d->hover = false;
-            d->pressed = false;
-            InvalidateRect(hwnd, nullptr, FALSE);
-        }
-        return 0;
-    case WM_LBUTTONDOWN:
-        if (d && IsWindowEnabled(hwnd)) {
-            d->pressed = true;
-            SetCapture(hwnd);
-            InvalidateRect(hwnd, nullptr, FALSE);
-        }
-        return 0;
-    case WM_LBUTTONUP:
-        if (d && d->pressed) {
-            d->pressed = false;
-            if (GetCapture() == hwnd) ReleaseCapture();
-            RECT rc;
-            GetClientRect(hwnd, &rc);
-            POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
-            InvalidateRect(hwnd, nullptr, FALSE);
-            if (PtInRect(&rc, pt) && IsWindowEnabled(hwnd)) btn_click(hwnd);
-        }
-        return 0;
-    case WM_CAPTURECHANGED:
-        if (d && d->pressed) {
-            d->pressed = false;
-            InvalidateRect(hwnd, nullptr, FALSE);
-        }
-        return 0;
-    case WM_SETCURSOR:
-        if (LOWORD(lp) == HTCLIENT && IsWindowEnabled(hwnd)) {
-            SetCursor(LoadCursorW(nullptr, IDC_HAND));
-            return TRUE;
-        }
-        break;
-    case WM_KEYDOWN:
-        if ((wp == VK_SPACE || wp == VK_RETURN) && IsWindowEnabled(hwnd)) {
-            btn_click(hwnd);
-            return 0;
-        }
-        break;
-    case WM_PAINT: {
-        if (!d) break;
-        PAINTSTRUCT ps;
-        HDC dc = BeginPaint(hwnd, &ps);
-        RECT rc;
-        GetClientRect(hwnd, &rc);
-        int w = rc.right - rc.left;
-        int h = rc.bottom - rc.top;
-        if (w <= 0 || h <= 0) {
-            EndPaint(hwnd, &ps);
-            return 0;
-        }
-        HDC mem = CreateCompatibleDC(dc);
-        HBITMAP bmp = CreateCompatibleBitmap(dc, w, h);
-        HGDIOBJ oldbmp = SelectObject(mem, bmp);
-        {
-            Gdiplus::Graphics g(mem);
-            g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-            const Palette& p = palette();
-            bool enabled = IsWindowEnabled(hwnd) != FALSE;
-            float radius = static_cast<float>(scale_px(4));
-            Gdiplus::Color fill = col(p.surface);
-            Gdiplus::Color border = col(p.borderStrong);
-            Gdiplus::Color textc = col(p.text);
-            Gdiplus::Color iconc = textc;
-            switch (d->style) {
-            case BtnStyle::Primary:
-                fill = col(enabled ? (d->pressed ? p.accentPressed : d->hover ? p.accentHover : p.accent)
-                                   : blend(p.accent, p.window, 62));
-                border = fill;
-                textc = col(enabled ? p.accentText : p.textMuted);
-                iconc = textc;
-                break;
-            case BtnStyle::Danger:
-                fill = col(enabled ? (d->pressed ? blend(p.danger, RGB(0, 0, 0), 25)
-                                                 : d->hover ? p.dangerHover : p.danger)
-                                   : blend(p.danger, p.window, 62));
-                border = fill;
-                textc = col(enabled ? p.dangerText : p.textMuted);
-                iconc = textc;
-                break;
-            case BtnStyle::Subtle:
-                if (enabled && d->pressed) fill = col(p.pressed);
-                else if (enabled && d->hover) fill = col(p.hover);
-                else fill = col(p.surface, 0);
-                border = col(p.surface, 0);
-                textc = col(enabled ? p.text : p.textMuted);
-                iconc = textc;
-                break;
-            case BtnStyle::Secondary:
-            default:
-                if (!enabled) {
-                    fill = col(blend(p.surface, p.window, 55));
-                    border = col(p.border);
-                    textc = col(p.textMuted);
-                } else if (d->pressed) {
-                    fill = col(p.pressed);
-                    border = col(p.borderStrong);
-                } else if (d->hover) {
-                    fill = col(p.hover);
-                    border = col(p.borderStrong);
-                }
-                iconc = textc;
-                break;
-            }
-            fill_round(g, 0.5f, 0.5f, static_cast<float>(w) - 1.0f, static_cast<float>(h) - 1.0f, radius, fill);
-            if (d->style == BtnStyle::Secondary) {
-                stroke_round(g, 0.5f, 0.5f, static_cast<float>(w) - 1.0f, static_cast<float>(h) - 1.0f, radius, border, 1.0f);
-            }
-            if (d->focused && enabled) {
-                stroke_round(g, 1.5f, 1.5f, static_cast<float>(w) - 3.0f, static_cast<float>(h) - 3.0f, radius,
-                             col(p.accent), 1.5f);
-            }
-            HFONT f = d->font ? d->font : fonts().body;
-            if (d->style == BtnStyle::Primary) f = fonts().bodyBold;
-            float pad = static_cast<float>(scale_px(12));
-            float icon_size = static_cast<float>(scale_px(16));
-            float gap = d->icon != ICON_NONE ? static_cast<float>(scale_px(6)) : 0.0f;
-            int tw = d->text.empty() ? 0 : text_width(mem, d->text, f);
-            float total = static_cast<float>(tw) + (d->icon != ICON_NONE ? icon_size + gap : 0.0f);
-            float start_x = (static_cast<float>(w) - total) / 2.0f;
-            if (start_x < pad * 0.5f) start_x = pad * 0.5f;
-            if (d->icon != ICON_NONE) {
-                draw_icon(g, d->icon, start_x, (static_cast<float>(h) - icon_size) / 2.0f, icon_size, iconc, 1.7f);
-                start_x += icon_size + gap;
-            }
-            if (!d->text.empty()) {
-                Gdiplus::RectF tr(start_x, 0.0f, static_cast<float>(w) - start_x - pad, static_cast<float>(h));
-                text(g, mem, d->text, tr, f, textc, TF_LEFT | TF_VCENTER | TF_ELLIPSIS);
-            }
-        }
-        BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
-        SelectObject(mem, oldbmp);
-        DeleteObject(bmp);
-        DeleteDC(mem);
-        EndPaint(hwnd, &ps);
-        return 0;
-    }
-    case WM_NCHITTEST:
-        return HTCLIENT;
-    default:
-        break;
-    }
-    return DefWindowProcW(hwnd, msg, wp, lp);
-}
-
-// ---------------------------------------------------------------------------
-// Toggle switch control
-
-struct ToggleData {
-    std::wstring text;
-    bool checked = false;
-    bool hover = false;
-    bool focused = false;
-    HFONT font = nullptr;
-};
-
-void toggle_click(HWND hwnd)
-{
-    HWND parent = GetParent(hwnd);
-    int id = GetDlgCtrlID(hwnd);
-    if (parent) {
-        SendMessageW(parent, WM_COMMAND, MAKEWPARAM(id, BN_CLICKED), reinterpret_cast<LPARAM>(hwnd));
-    }
-}
-
-LRESULT CALLBACK toggle_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
-{
-    ToggleData* d = reinterpret_cast<ToggleData*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-    switch (msg) {
-    case WM_NCCREATE: {
-        d = new ToggleData();
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(d));
-        return DefWindowProcW(hwnd, msg, wp, lp);
-    }
-    case WM_NCDESTROY:
-        delete d;
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
-        return DefWindowProcW(hwnd, msg, wp, lp);
-    case WM_ERASEBKGND:
-        return 1;
-    case WM_SETTEXT:
-        if (d && lp) d->text = reinterpret_cast<const wchar_t*>(lp);
-        InvalidateRect(hwnd, nullptr, FALSE);
-        return TRUE;
-    case WM_GETTEXT: {
-        if (!d || !lp || wp == 0) return 0;
-        size_t n = static_cast<size_t>(wp);
-        wcsncpy(reinterpret_cast<wchar_t*>(lp), d->text.c_str(), n - 1);
-        reinterpret_cast<wchar_t*>(lp)[n - 1] = L'\0';
-        return static_cast<LRESULT>(wcslen(reinterpret_cast<wchar_t*>(lp)));
-    }
-    case WM_GETTEXTLENGTH:
-        return d ? static_cast<LRESULT>(d->text.size()) : 0;
-    case BM_GETCHECK:
-        return (d && d->checked) ? BST_CHECKED : BST_UNCHECKED;
-    case BM_SETCHECK:
-        if (d) {
-            d->checked = (wp == BST_CHECKED);
-            InvalidateRect(hwnd, nullptr, FALSE);
-        }
-        return 0;
-    case WM_SETFONT:
-        if (d) d->font = reinterpret_cast<HFONT>(wp);
-        if (LOWORD(lp)) InvalidateRect(hwnd, nullptr, FALSE);
-        return 0;
-    case WM_GETFONT:
-        return d ? reinterpret_cast<LRESULT>(d->font) : 0;
-    case WM_GETDLGCODE:
-        return DLGC_BUTTON | DLGC_WANTCHARS;
-    case WM_ENABLE:
-        InvalidateRect(hwnd, nullptr, FALSE);
-        break;
-    case WM_SETFOCUS:
-    case WM_KILLFOCUS:
-        if (d) d->focused = (msg == WM_SETFOCUS);
-        InvalidateRect(hwnd, nullptr, FALSE);
-        return 0;
-    case WM_MOUSEMOVE:
-        if (d && !d->hover) {
-            TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
-            TrackMouseEvent(&tme);
-            d->hover = true;
-            InvalidateRect(hwnd, nullptr, FALSE);
-        }
-        return 0;
-    case WM_MOUSELEAVE:
-        if (d) {
-            d->hover = false;
-            InvalidateRect(hwnd, nullptr, FALSE);
-        }
-        return 0;
-    case WM_LBUTTONUP:
-        if (d && IsWindowEnabled(hwnd)) {
-            d->checked = !d->checked;
-            InvalidateRect(hwnd, nullptr, FALSE);
-            toggle_click(hwnd);
-        }
-        return 0;
-    case WM_SETCURSOR:
-        if (LOWORD(lp) == HTCLIENT && IsWindowEnabled(hwnd)) {
-            SetCursor(LoadCursorW(nullptr, IDC_HAND));
-            return TRUE;
-        }
-        break;
-    case WM_KEYDOWN:
-        if (wp == VK_SPACE && IsWindowEnabled(hwnd) && d) {
-            d->checked = !d->checked;
-            InvalidateRect(hwnd, nullptr, FALSE);
-            toggle_click(hwnd);
-            return 0;
-        }
-        break;
-    case WM_PAINT: {
-        if (!d) break;
-        PAINTSTRUCT ps;
-        HDC dc = BeginPaint(hwnd, &ps);
-        RECT rc;
-        GetClientRect(hwnd, &rc);
-        int w = rc.right - rc.left;
-        int h = rc.bottom - rc.top;
-        if (w <= 0 || h <= 0) {
-            EndPaint(hwnd, &ps);
-            return 0;
-        }
-        HDC mem = CreateCompatibleDC(dc);
-        HBITMAP bmp = CreateCompatibleBitmap(dc, w, h);
-        HGDIOBJ oldbmp = SelectObject(mem, bmp);
-        {
-            Gdiplus::Graphics g(mem);
-            g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-            const Palette& p = palette();
-            bool enabled = IsWindowEnabled(hwnd) != FALSE;
-            float tw = static_cast<float>(scale_px(38));
-            float th = static_cast<float>(scale_px(20));
-            float ty = (static_cast<float>(h) - th) / 2.0f;
-            float radius = th / 2.0f;
-            float knob = th - static_cast<float>(scale_px(6));
-            float ky = ty + static_cast<float>(scale_px(3));
-            if (d->checked) {
-                Gdiplus::Color track = col(enabled ? (d->hover ? p.accentHover : p.accent) : blend(p.accent, p.window, 62));
-                fill_round(g, 0.0f, ty, tw, th, radius, track);
-                if (d->focused) {
-                    stroke_round(g, -2.0f, ty - 2.0f, tw + 4.0f, th + 4.0f, radius + 2.0f, col(p.accent), 1.5f);
-                }
-                Gdiplus::Color knobc = col(enabled ? RGB(255, 255, 255) : p.textMuted);
-                Gdiplus::SolidBrush kb(knobc);
-                g.FillEllipse(&kb, tw - knob - static_cast<float>(scale_px(3)), ky, knob, knob);
-            } else {
-                Gdiplus::Color track_border = col(enabled ? p.borderStrong : p.border);
-                fill_round(g, 0.75f, ty + 0.75f, tw - 1.5f, th - 1.5f, radius, col(enabled ? p.surfaceAlt : p.surface));
-                stroke_round(g, 0.75f, ty + 0.75f, tw - 1.5f, th - 1.5f, radius, track_border, 1.5f);
-                if (d->focused) {
-                    stroke_round(g, -2.0f, ty - 2.0f, tw + 4.0f, th + 4.0f, radius + 2.0f, col(p.accent), 1.5f);
-                }
-                Gdiplus::SolidBrush kb(col(enabled ? p.textMuted : blend(p.textMuted, p.window, 45)));
-                g.FillEllipse(&kb, static_cast<float>(scale_px(3)), ky, knob, knob);
-            }
-            HFONT f = d->font ? d->font : fonts().body;
-            float tx = tw + static_cast<float>(scale_px(10));
-            Gdiplus::RectF tr(tx, 0.0f, static_cast<float>(w) - tx, static_cast<float>(h));
-            text(g, mem, d->text, tr, f, col(enabled ? p.text : p.textMuted), TF_LEFT | TF_VCENTER | TF_ELLIPSIS);
-        }
-        BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
-        SelectObject(mem, oldbmp);
-        DeleteObject(bmp);
-        DeleteDC(mem);
-        EndPaint(hwnd, &ps);
-        return 0;
-    }
-    default:
-        break;
-    }
-    return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
 // ---------------------------------------------------------------------------
 // Scrollable page host
 
 struct DecorItem {
-    int kind = 0; // 0 = normal card
     RECT rc{};
 };
 
@@ -812,26 +409,24 @@ void host_paint(HWND hwnd, HDC dc)
     HBITMAP bmp = CreateCompatibleBitmap(dc, W, H);
     HGDIOBJ oldbmp = SelectObject(mem, bmp);
     {
-        Gdiplus::Graphics g(mem);
-        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         const Palette& p = palette();
-        g.Clear(col(p.window));
-        float radius = static_cast<float>(scale_px(8));
+        RECT full{0, 0, W, H};
+        // Always initialise the offscreen bitmap before drawing anything.
+        FillRect(mem, &full, g_br_window);
         if (d) {
             for (const DecorItem& it : d->decor) {
-                Gdiplus::RectF r(static_cast<float>(it.rc.left), static_cast<float>(it.rc.top),
-                                 static_cast<float>(it.rc.right - it.rc.left),
-                                 static_cast<float>(it.rc.bottom - it.rc.top));
-                if (r.Width <= 1 || r.Height <= 1) continue;
-                fill_round(g, r.X, r.Y, r.Width, r.Height, radius, col(p.surface));
-                stroke_round(g, r.X + 0.5f, r.Y + 0.5f, r.Width - 1.0f, r.Height - 1.0f, radius, col(p.border), 1.0f);
+                int cw = it.rc.right - it.rc.left;
+                int ch = it.rc.bottom - it.rc.top;
+                if (cw <= 1 || ch <= 1) continue;
+                gdi_fill(mem, it.rc, p.surface);
+                gdi_frame(mem, it.rc, p.border, 1);
             }
             ScrollMetrics m = scroll_metrics(hwnd, d);
             if (m.visible) {
-                fill_round(g, static_cast<float>(m.track_x), static_cast<float>(m.track_y), static_cast<float>(m.track_w),
-                           static_cast<float>(m.track_h), static_cast<float>(m.track_w) / 2.0f, col(p.border, 90));
-                fill_round(g, static_cast<float>(m.track_x), static_cast<float>(m.thumb_y), static_cast<float>(m.track_w),
-                           static_cast<float>(m.thumb_h), static_cast<float>(m.track_w) / 2.0f, col(p.scrollbar));
+                RECT track{m.track_x, m.track_y, m.track_x + m.track_w, m.track_y + m.track_h};
+                gdi_fill(mem, track, blend(p.window, p.border, 70));
+                RECT thumb{m.track_x, m.thumb_y, m.track_x + m.track_w, m.thumb_y + m.thumb_h};
+                gdi_fill(mem, thumb, p.scrollbar);
             }
         }
     }
@@ -962,48 +557,37 @@ LRESULT CALLBACK host_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 }
 
 // ---------------------------------------------------------------------------
-// Icon paths
+// Background lookup for static labels and check boxes
 
-struct PathBuilder {
-    Gdiplus::GraphicsPath path;
-    float ox = 0, oy = 0, k = 1;
-    void move(float x, float y) { path.StartFigure(); path.AddLine(ox + x * k, oy + y * k, ox + x * k, oy + y * k); last_x = x; last_y = y; has = true; }
-    void line(float x, float y)
-    {
-        if (!has) {
-            move(x, y);
-            return;
+HBRUSH control_background(HWND ctrl, COLORREF* out_bg)
+{
+    const Palette& p = g_pal;
+    COLORREF bg = p.window;
+    HBRUSH br = g_br_window;
+    HWND parent = ctrl ? GetParent(ctrl) : nullptr;
+    if (parent) {
+        wchar_t pcls[32] = {0};
+        GetClassNameW(parent, pcls, 31);
+        if (wcscmp(pcls, kHostClass) == 0) {
+            HostData* hd = reinterpret_cast<HostData*>(GetWindowLongPtrW(parent, GWLP_USERDATA));
+            RECT r;
+            GetWindowRect(ctrl, &r);
+            POINT pt{(r.left + r.right) / 2, (r.top + r.bottom) / 2};
+            ScreenToClient(parent, &pt);
+            if (hd) {
+                for (const DecorItem& it : hd->decor) {
+                    if (pt.x >= it.rc.left && pt.x < it.rc.right && pt.y >= it.rc.top && pt.y < it.rc.bottom) {
+                        bg = p.surface;
+                        br = g_br_surface;
+                        break;
+                    }
+                }
+            }
         }
-        path.AddLine(ox + last_x * k, oy + last_y * k, ox + x * k, oy + y * k);
-        last_x = x;
-        last_y = y;
     }
-    void poly(std::initializer_list<Gdiplus::PointF> pts)
-    {
-        std::vector<Gdiplus::PointF> v;
-        for (const auto& p : pts) v.emplace_back(ox + p.X * k, oy + p.Y * k);
-        if (v.size() >= 2) path.AddLines(v.data(), static_cast<INT>(v.size()));
-    }
-    void end() { path.CloseFigure(); has = false; }
-    void rect(float x, float y, float w, float h)
-    {
-        path.StartFigure();
-        path.AddRectangle(Gdiplus::RectF(ox + x * k, oy + y * k, w * k, h * k));
-        path.CloseFigure();
-    }
-    void ellipse(float x, float y, float w, float h)
-    {
-        path.StartFigure();
-        path.AddEllipse(ox + x * k, oy + y * k, w * k, h * k);
-    }
-    void arc(float x, float y, float w, float h, float start, float sweep)
-    {
-        path.StartFigure();
-        path.AddArc(ox + x * k, oy + y * k, w * k, h * k, start, sweep);
-    }
-    float last_x = 0, last_y = 0;
-    bool has = false;
-};
+    if (out_bg) *out_bg = bg;
+    return br;
+}
 
 } // namespace
 
@@ -1013,11 +597,6 @@ struct PathBuilder {
 int scale_px(int px)
 {
     return (px * g_dpi + 48) / 96;
-}
-
-Gdiplus::Color col(COLORREF c, BYTE alpha)
-{
-    return Gdiplus::Color(alpha, GetRValue(c), GetGValue(c), GetBValue(c));
 }
 
 COLORREF blend(COLORREF a, COLORREF b, int b_percent)
@@ -1032,78 +611,73 @@ COLORREF blend(COLORREF a, COLORREF b, int b_percent)
     return RGB(r, g, bl);
 }
 
-void fill_round(Gdiplus::Graphics& g, float x, float y, float w, float h, float r, const Gdiplus::Color& c)
+void gdi_fill(HDC dc, const RECT& rc, COLORREF color)
 {
+    if (!dc) return;
+    HBRUSH br = CreateSolidBrush(color);
+    FillRect(dc, &rc, br);
+    DeleteObject(br);
+}
+
+void gdi_frame(HDC dc, const RECT& rc, COLORREF color, int width)
+{
+    if (!dc || width <= 0) return;
+    int w = rc.right - rc.left;
+    int h = rc.bottom - rc.top;
     if (w <= 0 || h <= 0) return;
-    float maxr = (w < h ? w : h) / 2.0f;
-    if (r > maxr) r = maxr;
-    if (r <= 0.1f) {
-        Gdiplus::SolidBrush br(c);
-        g.FillRectangle(&br, x, y, w, h);
+    if (width > w / 2) width = w / 2;
+    if (width > h / 2) width = h / 2;
+    if (width <= 0) {
+        gdi_fill(dc, rc, color);
         return;
     }
-    float d = r * 2.0f;
-    Gdiplus::GraphicsPath path;
-    path.AddArc(x, y, d, d, 180, 90);
-    path.AddArc(x + w - d, y, d, d, 270, 90);
-    path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
-    path.AddArc(x, y + h - d, d, d, 90, 90);
-    path.CloseFigure();
-    Gdiplus::SolidBrush br(c);
-    g.FillPath(&br, &path);
+    RECT top{rc.left, rc.top, rc.right, rc.top + width};
+    RECT bottom{rc.left, rc.bottom - width, rc.right, rc.bottom};
+    RECT left{rc.left, rc.top, rc.left + width, rc.bottom};
+    RECT right{rc.right - width, rc.top, rc.right, rc.bottom};
+    gdi_fill(dc, top, color);
+    gdi_fill(dc, bottom, color);
+    gdi_fill(dc, left, color);
+    gdi_fill(dc, right, color);
 }
 
-void stroke_round(Gdiplus::Graphics& g, float x, float y, float w, float h, float r, const Gdiplus::Color& c, float sw)
+void gdi_round_fill(HDC dc, const RECT& rc, int radius, COLORREF fill, COLORREF border, int border_width)
 {
+    if (!dc) return;
+    int w = rc.right - rc.left;
+    int h = rc.bottom - rc.top;
     if (w <= 0 || h <= 0) return;
-    float maxr = (w < h ? w : h) / 2.0f;
-    if (r > maxr) r = maxr;
-    if (sw < 1.0f) sw = 1.0f;
-    Gdiplus::Pen pen(c, sw);
-    if (r <= 0.1f) {
-        g.DrawRectangle(&pen, x, y, w, h);
-        return;
-    }
-    float d = r * 2.0f;
-    Gdiplus::GraphicsPath path;
-    path.AddArc(x, y, d, d, 180, 90);
-    path.AddArc(x + w - d, y, d, d, 270, 90);
-    path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
-    path.AddArc(x, y + h - d, d, d, 90, 90);
-    path.CloseFigure();
-    g.DrawPath(&pen, &path);
+    if (radius < 0) radius = 0;
+    if (radius > (w < h ? w : h) / 2) radius = (w < h ? w : h) / 2;
+    HBRUSH br = CreateSolidBrush(fill);
+    HPEN pen = (border_width > 0) ? CreatePen(PS_SOLID, border_width, border) : CreatePen(PS_NULL, 0, border);
+    HGDIOBJ ob = SelectObject(dc, br);
+    HGDIOBJ op = SelectObject(dc, pen);
+    int d = radius * 2;
+    RoundRect(dc, rc.left, rc.top, rc.right, rc.bottom, d, d);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(br);
+    DeleteObject(pen);
 }
 
-void fill_rect(Gdiplus::Graphics& g, float x, float y, float w, float h, const Gdiplus::Color& c)
+void gdi_draw_text(HDC dc, const std::wstring& s, const RECT& rc, HFONT font, COLORREF color, UINT flags)
 {
-    Gdiplus::SolidBrush br(c);
-    g.FillRectangle(&br, x, y, w, h);
-}
-
-void text(Gdiplus::Graphics& g, HDC hdc, const std::wstring& s, const Gdiplus::RectF& r, HFONT font, const Gdiplus::Color& color,
-          int flags)
-{
-    if (!font || s.empty()) return;
-    LOGFONTW lf{};
-    if (GetObjectW(font, sizeof(lf), &lf) == 0) return;
-    Gdiplus::Font f(hdc, &lf);
-    if (f.GetLastStatus() != Gdiplus::Ok) return;
-    Gdiplus::StringFormat fmt;
-    fmt.SetFormatFlags(Gdiplus::StringFormatFlagsNoClip |
-                       ((flags & TF_WRAP) ? 0 : Gdiplus::StringFormatFlagsNoWrap));
-    if (flags & TF_ELLIPSIS) fmt.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
-    int align = flags & 3;
-    fmt.SetAlignment(align == TF_CENTER ? Gdiplus::StringAlignmentCenter
-                                        : align == TF_RIGHT ? Gdiplus::StringAlignmentFar : Gdiplus::StringAlignmentNear);
-    if (flags & TF_VCENTER) fmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-    Gdiplus::SolidBrush br(color);
-    g.DrawString(s.c_str(), static_cast<INT>(s.size()), &f, r, &fmt, &br);
+    if (!dc || !font || s.empty()) return;
+    HGDIOBJ oldf = SelectObject(dc, font);
+    int oldmode = SetBkMode(dc, TRANSPARENT);
+    COLORREF oldcolor = SetTextColor(dc, color);
+    RECT r = rc;
+    DrawTextW(dc, s.c_str(), static_cast<int>(s.size()), &r, flags | DT_NOPREFIX);
+    SetTextColor(dc, oldcolor);
+    SetBkMode(dc, oldmode);
+    SelectObject(dc, oldf);
 }
 
 int text_width(HDC hdc, const std::wstring& s, HFONT font)
 {
-    if (!hdc || s.empty()) return 0;
-    HGDIOBJ old = font ? SelectObject(hdc, font) : nullptr;
+    if (!hdc || s.empty() || !font) return 0;
+    HGDIOBJ old = SelectObject(hdc, font);
     SIZE sz{};
     GetTextExtentPoint32W(hdc, s.c_str(), static_cast<int>(s.size()), &sz);
     if (old) SelectObject(hdc, old);
@@ -1117,288 +691,37 @@ int text_height(HDC hdc, HFONT font)
     TEXTMETRICW tm{};
     GetTextMetricsW(hdc, &tm);
     if (old) SelectObject(hdc, old);
-    return tm.tmHeight;
+    return tm.tmHeight + tm.tmExternalLeading;
 }
 
-void draw_icon(Gdiplus::Graphics& g, Icon icon, float x, float y, float size, const Gdiplus::Color& c, float sw)
+int line_height(HFONT font)
 {
-    if (icon == ICON_NONE || size <= 0) return;
-    float k = size / 24.0f;
-    float penW = sw * k * 1.15f;
-    if (penW < 1.2f) penW = 1.2f;
-    Gdiplus::Pen pen(c, penW);
-    pen.SetLineJoin(Gdiplus::LineJoinRound);
-    pen.SetStartCap(Gdiplus::LineCapRound);
-    pen.SetEndCap(Gdiplus::LineCapRound);
-    auto P = [&](PathBuilder& b) {
-        b.ox = x;
-        b.oy = y;
-        b.k = k;
-    };
-    switch (icon) {
-    case ICON_DASHBOARD: {
-        PathBuilder b;
-        P(b);
-        b.rect(3.5f, 3.5f, 7, 7);
-        b.rect(13.5f, 3.5f, 7, 7);
-        b.rect(3.5f, 13.5f, 7, 7);
-        b.rect(13.5f, 13.5f, 7, 7);
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_INSTALL: {
-        PathBuilder b;
-        P(b);
-        b.poly({{12, 3}, {12, 15}});
-        b.poly({{7, 10}, {12, 15}, {17, 10}});
-        b.poly({{4, 20}, {20, 20}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_TRANSFER: {
-        PathBuilder b;
-        P(b);
-        b.poly({{4, 8}, {20, 8}});
-        b.poly({{16, 4}, {20, 8}, {16, 12}});
-        b.poly({{20, 16}, {4, 16}});
-        b.poly({{8, 12}, {4, 16}, {8, 20}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_TEMPLATES: {
-        PathBuilder b;
-        P(b);
-        b.poly({{12, 3}, {21, 7.5f}, {12, 12}, {3, 7.5f}, {12, 3}});
-        b.poly({{3, 7.5f}, {3, 16}, {12, 20.5f}, {21, 16}, {21, 7.5f}});
-        b.poly({{12, 12}, {12, 20.5f}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_MOUNT: {
-        stroke_round(g, x + 3 * k, y + 5 * k, 18 * k, 14 * k, 2.5f * k, c, penW);
-        PathBuilder b;
-        P(b);
-        b.poly({{3, 11}, {21, 11}});
-        b.poly({{7, 15}, {9, 15}});
-        b.poly({{13, 15}, {17, 15}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_CONFIG: {
-        PathBuilder b;
-        P(b);
-        b.poly({{4, 7}, {7, 7}});
-        b.poly({{11, 7}, {20, 7}});
-        b.poly({{4, 12}, {13, 12}});
-        b.poly({{17, 12}, {20, 12}});
-        b.poly({{4, 17}, {8, 17}});
-        b.poly({{12, 17}, {20, 17}});
-        g.DrawPath(&pen, &b.path);
-        Gdiplus::Pen p2(c, penW);
-        g.DrawEllipse(&p2, x + 7 * k, y + 5 * k, 4 * k, 4 * k);
-        g.DrawEllipse(&p2, x + 13 * k, y + 10 * k, 4 * k, 4 * k);
-        g.DrawEllipse(&p2, x + 8 * k, y + 15 * k, 4 * k, 4 * k);
-        break;
-    }
-    case ICON_SYSTEM: {
-        stroke_round(g, x + 3 * k, y + 4 * k, 18 * k, 16 * k, 2.5f * k, c, penW);
-        PathBuilder b;
-        P(b);
-        b.poly({{7, 9}, {10, 12}, {7, 15}});
-        b.poly({{12, 15}, {16, 15}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_SETTINGS: {
-        Gdiplus::Pen p2(c, penW);
-        p2.SetLineJoin(Gdiplus::LineJoinRound);
-        g.DrawEllipse(&p2, x + 8 * k, y + 8 * k, 8 * k, 8 * k);
-        PathBuilder b;
-        P(b);
-        for (int i = 0; i < 8; ++i) {
-            float a = static_cast<float>(i) * 3.14159265f / 4.0f;
-            float c1 = std::cos(a), s1 = std::sin(a);
-            b.poly({{12 + c1 * 5.6f, 12 + s1 * 5.6f}, {12 + c1 * 9.0f, 12 + s1 * 9.0f}});
-        }
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_THEME: {
-        Gdiplus::Pen p2(c, penW);
-        g.DrawEllipse(&p2, x + 4 * k, y + 4 * k, 16 * k, 16 * k);
-        Gdiplus::GraphicsPath pie;
-        pie.AddPie(x + 4 * k, y + 4 * k, 16 * k, 16 * k, -90.0f, 180.0f);
-        Gdiplus::SolidBrush sb(c);
-        g.FillPath(&sb, &pie);
-        break;
-    }
-    case ICON_SUN: {
-        Gdiplus::Pen p2(c, penW);
-        g.DrawEllipse(&p2, x + 8 * k, y + 8 * k, 8 * k, 8 * k);
-        PathBuilder b;
-        P(b);
-        for (int i = 0; i < 8; ++i) {
-            float a = static_cast<float>(i) * 3.14159265f / 4.0f;
-            float c1 = std::cos(a), s1 = std::sin(a);
-            b.poly({{12 + c1 * 6.4f, 12 + s1 * 6.4f}, {12 + c1 * 9.5f, 12 + s1 * 9.5f}});
-        }
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_MOON: {
-        PathBuilder b;
-        P(b);
-        b.arc(5, 4, 15, 15, 70, 240);
-        b.path.CloseFigure();
-        b.arc(9, 1, 13, 14, 300, -235);
-        b.path.CloseFigure();
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_TERMINAL: {
-        stroke_round(g, x + 3 * k, y + 5 * k, 18 * k, 14 * k, 2.5f * k, c, penW);
-        PathBuilder b;
-        P(b);
-        b.poly({{7, 9.5f}, {10, 12}, {7, 14.5f}});
-        b.poly({{12, 14.5f}, {16, 14.5f}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_FOLDER: {
-        PathBuilder b;
-        P(b);
-        b.poly({{3, 6}, {9, 6}, {11, 8}, {21, 8}, {21, 19}, {3, 19}, {3, 6}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_MORE: {
-        Gdiplus::SolidBrush sb(c);
-        g.FillEllipse(&sb, x + 4.5f * k, y + 10.5f * k, 3 * k, 3 * k);
-        g.FillEllipse(&sb, x + 10.5f * k, y + 10.5f * k, 3 * k, 3 * k);
-        g.FillEllipse(&sb, x + 16.5f * k, y + 10.5f * k, 3 * k, 3 * k);
-        break;
-    }
-    case ICON_PLAY: {
-        PathBuilder b;
-        P(b);
-        b.poly({{7, 4.5f}, {19, 12}, {7, 19.5f}, {7, 4.5f}});
-        Gdiplus::SolidBrush sb(c);
-        g.FillPath(&sb, &b.path);
-        break;
-    }
-    case ICON_STOP: {
-        fill_round(g, x + 5.5f * k, y + 5.5f * k, 13 * k, 13 * k, 2.5f * k, c);
-        break;
-    }
-    case ICON_COPY: {
-        stroke_round(g, x + 8 * k, y + 8 * k, 12 * k, 12 * k, 2 * k, c, penW);
-        PathBuilder b;
-        P(b);
-        b.poly({{5, 15}, {5, 5}, {15, 5}});
-        b.poly({{5, 5}, {5, 4}, {4, 4}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_CLEAR: {
-        PathBuilder b;
-        P(b);
-        b.poly({{4, 7}, {20, 7}});
-        b.poly({{9, 7}, {9, 4}, {15, 4}, {15, 7}});
-        b.poly({{6, 7}, {6, 20}, {18, 20}, {18, 7}});
-        b.poly({{10, 11}, {10, 16}});
-        b.poly({{14, 11}, {14, 16}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_CHEVRON_DOWN: {
-        PathBuilder b;
-        P(b);
-        b.poly({{6, 9}, {12, 15}, {18, 9}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_CHEVRON_UP: {
-        PathBuilder b;
-        P(b);
-        b.poly({{6, 15}, {12, 9}, {18, 15}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_REFRESH: {
-        PathBuilder b;
-        P(b);
-        b.arc(4, 4, 16, 16, -45, 290);
-        b.poly({{5, 9}, {4.6f, 5}, {8.6f, 5.6f}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_PLUS: {
-        PathBuilder b;
-        P(b);
-        b.poly({{12, 5}, {12, 19}});
-        b.poly({{5, 12}, {19, 12}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_SEARCH: {
-        Gdiplus::Pen p2(c, penW);
-        g.DrawEllipse(&p2, x + 3.5f * k, y + 3.5f * k, 11 * k, 11 * k);
-        PathBuilder b;
-        P(b);
-        b.poly({{13.5f, 13.5f}, {20, 20}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_CHECK: {
-        PathBuilder b;
-        P(b);
-        b.poly({{5, 12}, {10, 17}, {19, 7}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_DOT: {
-        Gdiplus::SolidBrush sb(c);
-        g.FillEllipse(&sb, x + 8 * k, y + 8 * k, 8 * k, 8 * k);
-        break;
-    }
-    case ICON_INFO: {
-        Gdiplus::Pen p2(c, penW);
-        g.DrawEllipse(&p2, x + 3.5f * k, y + 3.5f * k, 17 * k, 17 * k);
-        PathBuilder b;
-        P(b);
-        b.poly({{12, 11}, {12, 17}});
-        g.DrawPath(&pen, &b.path);
-        Gdiplus::SolidBrush sb(c);
-        g.FillEllipse(&sb, x + 10.8f * k, y + 7 * k, 2.4f * k, 2.4f * k);
-        break;
-    }
-    case ICON_WARNING: {
-        PathBuilder b;
-        P(b);
-        b.poly({{12, 3.5f}, {22, 20}, {2, 20}, {12, 3.5f}});
-        b.poly({{12, 9.5f}, {12, 14.2f}});
-        g.DrawPath(&pen, &b.path);
-        Gdiplus::SolidBrush sb(c);
-        g.FillEllipse(&sb, x + 11.1f * k, y + 16.4f * k, 1.9f * k, 1.9f * k);
-        break;
-    }
-    case ICON_EXTERNAL: {
-        PathBuilder b;
-        P(b);
-        b.poly({{14, 4}, {20, 4}, {20, 10}});
-        b.poly({{20, 4}, {11, 13}});
-        b.poly({{18, 14}, {18, 20}, {4, 20}, {4, 6}, {10, 6}});
-        g.DrawPath(&pen, &b.path);
-        break;
-    }
-    case ICON_CIRCLE: {
-        Gdiplus::Pen p2(c, penW);
-        g.DrawEllipse(&p2, x + 4 * k, y + 4 * k, 16 * k, 16 * k);
-        break;
-    }
-    default:
-        break;
-    }
+    if (!font) return 0;
+    HDC dc = GetDC(nullptr);
+    if (!dc) return 0;
+    int h = text_height(dc, font);
+    ReleaseDC(nullptr, dc);
+    return h;
+}
+
+int line_height_kind(int kind)
+{
+    return line_height(font_for_kind(kind));
+}
+
+int wrapped_text_height(const std::wstring& s, int width, HFONT font)
+{
+    if (s.empty() || width <= 0 || !font) return line_height(font);
+    HDC dc = GetDC(nullptr);
+    if (!dc) return line_height(font);
+    HGDIOBJ old = SelectObject(dc, font);
+    RECT r{0, 0, width, 0};
+    DrawTextW(dc, s.c_str(), static_cast<int>(s.size()), &r, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+    SelectObject(dc, old);
+    ReleaseDC(nullptr, dc);
+    int h = r.bottom - r.top;
+    int lh = line_height(font);
+    return h > lh ? h : lh;
 }
 
 // ---------------------------------------------------------------------------
@@ -1437,7 +760,6 @@ void refresh_system_state()
 void set_theme_mode(wsltheme::Mode mode)
 {
     g_mode = mode;
-    g_ux_applied = false;
     g_dark = wsltheme::resolve_dark(g_mode, g_sys_dark);
     build_palettes();
     update_palette();
@@ -1454,16 +776,56 @@ void rebuild_fonts(int dpi)
     if (dpi <= 0) dpi = 96;
     g_dpi = dpi;
     destroy_fonts();
-    const wchar_t* ui = pick_ui_face();
+
+    // Start from the Windows system message font so standard controls and
+    // labels share the native Windows 10/11 typeface and metrics.
+    LOGFONTW base{};
+    bool got = false;
+    NONCLIENTMETRICSW ncm{};
+    ncm.cbSize = sizeof(ncm);
+    if (SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0) && ncm.lfMessageFont.lfFaceName[0]) {
+        base = ncm.lfMessageFont;
+        got = true;
+    }
+    int sys_dpi = 96;
+    HDC sdc = GetDC(nullptr);
+    if (sdc) {
+        int d = GetDeviceCaps(sdc, LOGPIXELSY);
+        if (d > 0) sys_dpi = d;
+        ReleaseDC(nullptr, sdc);
+    }
+    if (!got) {
+        base = LOGFONTW{};
+        lstrcpynW(base.lfFaceName, pick_ui_face(), LF_FACESIZE);
+        base.lfHeight = -MulDiv(9, sys_dpi, 72);
+        base.lfWeight = FW_NORMAL;
+    }
+    base.lfQuality = CLEARTYPE_QUALITY;
+    base.lfOutPrecision = OUT_DEFAULT_PRECIS;
+    base.lfClipPrecision = CLIP_DEFAULT_PRECIS;
+    if (base.lfHeight == 0) base.lfHeight = -12;
+
+    auto make_font = [&](int percent, int weight, const wchar_t* face_override) -> HFONT {
+        LOGFONTW lf = base;
+        int h = MulDiv(base.lfHeight, g_dpi, sys_dpi);
+        if (percent != 100) h = MulDiv(h, percent, 100);
+        if (h == 0) h = -MulDiv(10, g_dpi, 96);
+        lf.lfHeight = h;
+        lf.lfWeight = weight;
+        if (face_override) lstrcpynW(lf.lfFaceName, face_override, LF_FACESIZE);
+        return CreateFontIndirectW(&lf);
+    };
+
+    int base_weight = base.lfWeight > 0 ? base.lfWeight : FW_NORMAL;
     const wchar_t* mono = pick_mono_face();
-    g_fonts.body = create_font(ui, 10, FW_NORMAL);
-    g_fonts.bodyBold = create_font(ui, 10, FW_SEMIBOLD);
-    g_fonts.caption = create_font(ui, 9, FW_NORMAL);
-    g_fonts.section = create_font(ui, 14, FW_SEMIBOLD);
-    g_fonts.heading = create_font(ui, 22, FW_SEMIBOLD);
-    g_fonts.title = create_font(ui, 12, FW_SEMIBOLD);
-    g_fonts.mono = create_font(mono, 10, FW_NORMAL);
-    g_fonts.monoSmall = create_font(mono, 9, FW_NORMAL);
+    g_fonts.body = make_font(100, base_weight, nullptr);
+    g_fonts.bodyBold = make_font(100, FW_SEMIBOLD, nullptr);
+    g_fonts.caption = make_font(92, FW_NORMAL, nullptr);
+    g_fonts.title = make_font(120, FW_SEMIBOLD, nullptr);
+    g_fonts.section = make_font(140, FW_SEMIBOLD, nullptr);
+    g_fonts.heading = make_font(195, FW_SEMIBOLD, nullptr);
+    g_fonts.mono = make_font(100, FW_NORMAL, mono);
+    g_fonts.monoSmall = make_font(92, FW_NORMAL, mono);
 }
 
 const FontSet& fonts()
@@ -1519,12 +881,7 @@ bool is_muted(HWND ctrl)
 void apply_font_to_control(HWND ctrl)
 {
     if (!ctrl) return;
-    wchar_t cls[64] = {0};
-    GetClassNameW(ctrl, cls, 63);
     HFONT f = font_for_kind(get_font_kind(ctrl));
-    if (wcscmp(cls, kButtonClass) == 0 || wcscmp(cls, kToggleClass) == 0) {
-        f = g_fonts.body;
-    }
     if (GetPropW(ctrl, L"wslgm_mono")) f = g_fonts.mono;
     if (f) SendMessageW(ctrl, WM_SETFONT, reinterpret_cast<WPARAM>(f), TRUE);
 }
@@ -1557,8 +914,8 @@ void apply_window_chrome(HWND hwnd)
         }
         int corner = 2; // DWMWCP_ROUND (Windows 11)
         p_DwmSetWindowAttribute(hwnd, 33, &corner, sizeof(corner));
-        int backdrop = 2; // DWMSBT_MAINWINDOW (Mica on Windows 11; ignored elsewhere)
-        p_DwmSetWindowAttribute(hwnd, 38, &backdrop, sizeof(backdrop));
+        // Mica is intentionally not requested: opaque standard controls do not
+        // blend with a backdrop, so the window keeps a clean flat background.
     }
     if (p_AllowDarkModeForWindow) p_AllowDarkModeForWindow(hwnd, g_dark ? TRUE : FALSE);
 }
@@ -1578,35 +935,10 @@ HBRUSH ctl_color(HDC hdc, HWND ctrl, UINT msg)
             SetTextColor(hdc, is_log ? p.textSecondary : p.text);
             return is_log ? g_br_log : g_br_input;
         }
-        // Static labels paint their own solid background matching the surface they sit on
-        // (parent windows use WS_CLIPCHILDREN, so parents never paint behind child controls).
+        // Static labels and check boxes paint their own solid background matching
+        // the surface they sit on.
         COLORREF bg = p.window;
-        HBRUSH br = g_br_window;
-        HWND parent = ctrl ? GetParent(ctrl) : nullptr;
-        if (parent) {
-            wchar_t pcls[32] = {0};
-            GetClassNameW(parent, pcls, 31);
-            if (wcscmp(pcls, kHostClass) == 0) {
-                HostData* hd = reinterpret_cast<HostData*>(GetWindowLongPtrW(parent, GWLP_USERDATA));
-                RECT r;
-                GetWindowRect(ctrl, &r);
-                POINT pt{(r.left + r.right) / 2, (r.top + r.bottom) / 2};
-                ScreenToClient(parent, &pt);
-                bool on_card = false;
-                if (hd) {
-                    for (const DecorItem& it : hd->decor) {
-                        if (pt.x >= it.rc.left && pt.x < it.rc.right && pt.y >= it.rc.top && pt.y < it.rc.bottom) {
-                            on_card = true;
-                            break;
-                        }
-                    }
-                }
-                if (on_card) {
-                    bg = p.surface;
-                    br = g_br_surface;
-                }
-            }
-        }
+        HBRUSH br = control_background(ctrl, &bg);
         SetBkColor(hdc, bg);
         SetBkMode(hdc, OPAQUE);
         SetTextColor(hdc, is_muted(ctrl) ? p.textMuted : p.text);
@@ -1623,8 +955,16 @@ HBRUSH ctl_color(HDC hdc, HWND ctrl, UINT msg)
         SetBkColor(hdc, p.inputBg);
         SetTextColor(hdc, p.text);
         return g_br_input;
-    case WM_CTLCOLORBTN:
-        return g_br_surface;
+    case WM_CTLCOLORBTN: {
+        // Themed push buttons ignore this brush; check boxes use it for the
+        // text background, so match the card surface like static labels.
+        COLORREF bg = p.window;
+        HBRUSH br = control_background(ctrl, &bg);
+        SetBkColor(hdc, bg);
+        SetBkMode(hdc, OPAQUE);
+        SetTextColor(hdc, p.text);
+        return br;
+    }
     case WM_CTLCOLORDLG:
         SetBkColor(hdc, p.window);
         return g_br_window;
@@ -1644,26 +984,14 @@ HBRUSH window_brush()
 void init(HINSTANCE inst)
 {
     if (g_inited) return;
-    Gdiplus::GdiplusStartupInput input;
-    Gdiplus::GdiplusStartup(&g_gdi_token, &input, nullptr);
     load_dynamic_libs();
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
-    wc.style = CS_DBLCLKS;
-    wc.lpfnWndProc = button_proc;
-    wc.hInstance = inst;
-    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.lpszClassName = kButtonClass;
-    RegisterClassExW(&wc);
-
-    wc.style = CS_DBLCLKS;
-    wc.lpfnWndProc = toggle_proc;
-    wc.lpszClassName = kToggleClass;
-    RegisterClassExW(&wc);
-
     wc.style = 0;
     wc.lpfnWndProc = host_proc;
+    wc.hInstance = inst;
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.lpszClassName = kHostClass;
     wc.hbrBackground = nullptr;
     RegisterClassExW(&wc);
@@ -1685,24 +1013,29 @@ void shutdown()
             *b = nullptr;
         }
     }
-    if (g_gdi_token) {
-        Gdiplus::GdiplusShutdown(g_gdi_token);
-        g_gdi_token = 0;
-    }
     g_inited = false;
 }
 
 // ---------------------------------------------------------------------------
-// Control helpers
+// Standard control helpers
 
 void set_button_style(HWND btn, BtnStyle style)
 {
-    if (btn) SendMessageW(btn, kMsgButtonStyle, static_cast<WPARAM>(style), 0);
+    if (!btn) return;
+    SetPropW(btn, kPropBtnStyle, reinterpret_cast<HANDLE>(static_cast<INT_PTR>(style) + 1));
+    LONG_PTR st = GetWindowLongPtrW(btn, GWL_STYLE);
+    st &= ~static_cast<LONG_PTR>(BS_TYPEMASK);
+    st |= (style == BtnStyle::Primary) ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON;
+    SetWindowLongPtrW(btn, GWL_STYLE, st);
+    if (is_dark()) SetWindowTheme(btn, L"DarkMode_Explorer", nullptr);
+    else SetWindowTheme(btn, L"Explorer", nullptr);
+    InvalidateRect(btn, nullptr, TRUE);
 }
 
 void set_button_icon(HWND btn, Icon icon)
 {
-    if (btn) SendMessageW(btn, kMsgButtonIcon, static_cast<WPARAM>(icon), 0);
+    // Standard buttons are text-only; the icon is remembered for compatibility.
+    if (btn) SetPropW(btn, L"fl_btn_icon", reinterpret_cast<HANDLE>(static_cast<INT_PTR>(icon)));
 }
 
 void toggle_set(HWND toggle, bool checked)
@@ -1734,7 +1067,6 @@ void host_decor_card(HWND host, int x, int y, int w, int h)
     HostData* d = host ? reinterpret_cast<HostData*>(GetWindowLongPtrW(host, GWLP_USERDATA)) : nullptr;
     if (!d) return;
     DecorItem it;
-    it.kind = 0;
     it.rc = {x, y, x + w, y + h};
     d->decor.push_back(it);
 }
@@ -1823,6 +1155,12 @@ void host_repaint_all(HWND host)
 {
     if (!host) return;
     RedrawWindow(host, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+}
+
+void host_relayout_page(HWND host)
+{
+    HWND parent = host ? GetParent(host) : nullptr;
+    if (parent) SendMessageW(parent, kMsgHostRelayout, 0, reinterpret_cast<LPARAM>(host));
 }
 
 } // namespace fl

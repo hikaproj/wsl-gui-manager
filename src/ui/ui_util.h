@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "fluent.h"
+#include <initializer_list>
 
 // UTF-8 <-> UTF-16 conversion
 std::wstring widen(const std::string& s);
@@ -85,6 +86,24 @@ bool confirm_box(HWND parent, const std::string& text, const std::string& title)
 
 // Measure text width with the given font
 int measure_text_width(HWND hwnd, const std::string& utf8, HFONT font);
+
+// ---------------------------------------------------------------------------
+// Font-metric helpers: every row, label and button height derives from the
+// real GDI font metrics, so digits and text are never clipped at any DPI or
+// in any language.
+int ui_body_line_h();
+int ui_caption_line_h();
+int ui_section_line_h();
+int ui_heading_line_h();
+int ui_button_h();
+int ui_field_h();
+int line_h_for(HWND ctrl);
+int text_w_for(HWND ctrl, const std::string& utf8);
+int wrap_h_for(HWND ctrl, int width);
+int checkbox_h(HWND chk, int width);
+int button_w_fit(HWND btn, int min_w = 0);
+int max_label_width(const std::vector<HWND>& labels, int min_w = 0);
+void move_label(HWND lbl, int x, int row_y, int row_h, int w);
 
 // Flow layout for buttons: places buttons left to right starting at x, wrapping at max_x.
 // Returns the y position below the last row.

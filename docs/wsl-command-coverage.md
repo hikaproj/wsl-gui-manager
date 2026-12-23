@@ -1,6 +1,6 @@
 # WSL コマンド対応表（Microsoft Learn 照合）
 
-WSL GUI Manager 1.1.1 が、Microsoft Learn の WSL ドキュメントに記載された操作・コマンド・オプション・設定項目をどこで GUI 化しているかの対応表です。
+WSL GUI Manager 1.1.2 が、Microsoft Learn の WSL ドキュメントに記載された操作・コマンド・オプション・設定項目をどこで GUI 化しているかの対応表です。
 
 - 照合日: 2026-12-23
 - 参照した Microsoft Learn ページ:

@@ -125,75 +125,105 @@ void layout(const RECT& area)
     int W = area.right - area.left;
     int gap = fl::scale_px(12);
     int pad = fl::scale_px(16);
+    int field_h = ui_field_h();
+    int btn_h = ui_button_h();
+    int sec_h = fl::line_height_kind(fl::FK_SECTION) + fl::scale_px(2);
+
     int left_w = (W - gap) * 42 / 100;
-    if (left_w < fl::scale_px(200)) left_w = fl::scale_px(200);
+    if (left_w < fl::scale_px(220)) left_w = fl::scale_px(220);
+    if (left_w > W - gap - fl::scale_px(300)) left_w = W - gap - fl::scale_px(300);
+    if (left_w < fl::scale_px(160)) left_w = fl::scale_px(160);
     int rx = x + left_w + gap;
     int right_w = W - left_w - gap;
     if (right_w < fl::scale_px(280)) right_w = fl::scale_px(280);
-    int avail_h = area.bottom - area.top;
-    int card_h = avail_h < fl::scale_px(358) ? fl::scale_px(358) : avail_h;
+    int inner_w = right_w - pad * 2;
+
+    // Right column: form
+    std::vector<HWND> form_labels = {s_labels[0], s_labels[1], s_labels[2], s_labels[3], s_labels[4]};
+    int label_w = max_label_width(form_labels, fl::scale_px(90)) + fl::scale_px(10);
+    if (label_w > inner_w - fl::scale_px(160)) label_w = inner_w - fl::scale_px(160);
+    if (label_w < fl::scale_px(60)) label_w = fl::scale_px(60);
+    int cx = rx + pad + label_w;
+    int cw = inner_w - label_w;
+    int ry = y + pad;
+    int row_h = field_h + fl::scale_px(8);
+    int small_btn = button_w_fit(s_loc_browse, fl::scale_px(56));
+    int small_btn2 = button_w_fit(s_from_browse, fl::scale_px(56));
+    int browse_w = small_btn > small_btn2 ? small_btn : small_btn2;
+
+    move_label(s_labels[0], rx + pad, ry, field_h, label_w - fl::scale_px(6));
+    MoveWindow(s_distro, cx, ry, cw, fl::scale_px(200), TRUE);
+    ry += row_h;
+    move_label(s_labels[1], rx + pad, ry, field_h, label_w - fl::scale_px(6));
+    MoveWindow(s_name, cx, ry, cw, field_h, TRUE);
+    ry += row_h;
+    move_label(s_labels[2], rx + pad, ry, field_h, label_w - fl::scale_px(6));
+    int edit_w = cw - browse_w - fl::scale_px(6);
+    if (edit_w < fl::scale_px(40)) edit_w = fl::scale_px(40);
+    MoveWindow(s_loc, cx, ry, edit_w, field_h, TRUE);
+    MoveWindow(s_loc_browse, cx + edit_w + fl::scale_px(6), ry, browse_w, field_h, TRUE);
+    ry += row_h;
+    move_label(s_labels[3], rx + pad, ry, field_h, label_w - fl::scale_px(6));
+    MoveWindow(s_from, cx, ry, edit_w, field_h, TRUE);
+    MoveWindow(s_from_browse, cx + edit_w + fl::scale_px(6), ry, browse_w, field_h, TRUE);
+    ry += row_h;
+    move_label(s_labels[4], rx + pad, ry, field_h, label_w - fl::scale_px(6));
+    int ver_w = fl::scale_px(96);
+    if (ver_w > cw - fl::scale_px(70)) ver_w = cw - fl::scale_px(70);
+    if (ver_w < fl::scale_px(56)) ver_w = fl::scale_px(56);
+    int vs_w = cw - ver_w - fl::scale_px(8);
+    if (vs_w < fl::scale_px(44)) vs_w = fl::scale_px(44);
+    MoveWindow(s_version, cx, ry, ver_w, fl::scale_px(200), TRUE);
+    MoveWindow(s_vhdsize, cx + ver_w + fl::scale_px(8), ry, vs_w, field_h, TRUE);
+    ry += row_h + fl::scale_px(2);
+
+    // Check boxes: full width for the legacy option, then three two-column rows.
+    int col_gap = fl::scale_px(12);
+    int colw = (inner_w - col_gap) / 2;
+    int lh = checkbox_h(s_legacy, inner_w);
+    MoveWindow(s_legacy, rx + pad, ry, inner_w, lh, TRUE);
+    ry += lh + fl::scale_px(6);
+    HWND pairs[3][2] = {{s_web, s_nolaunch}, {s_nodist, s_wsl1}, {s_inbox, s_fixedvhd}};
+    for (int i = 0; i < 3; ++i) {
+        int ha = checkbox_h(pairs[i][0], colw);
+        int hb = checkbox_h(pairs[i][1], colw);
+        int h = ha > hb ? ha : hb;
+        MoveWindow(pairs[i][0], rx + pad, ry, colw, ha, TRUE);
+        MoveWindow(pairs[i][1], rx + pad + colw + col_gap, ry, colw, hb, TRUE);
+        ry += h + fl::scale_px(6);
+    }
+
+    // Install action + hint
+    int install_w = button_w_fit(s_install, fl::scale_px(140));
+    int hint_x = rx + pad + install_w + fl::scale_px(12);
+    int hint_w = inner_w - install_w - fl::scale_px(12);
+    int hint_h = hint_w > fl::scale_px(20) ? wrap_h_for(s_hint, hint_w) : 0;
+    int action_h = btn_h > hint_h ? btn_h : hint_h;
+    MoveWindow(s_install, rx + pad, ry, install_w, btn_h, TRUE);
+    if (hint_w > fl::scale_px(20)) {
+        int hy = ry + (action_h - hint_h) / 2;
+        MoveWindow(s_hint, hint_x, hy, hint_w, hint_h, TRUE);
+    }
+    ry += action_h + pad;
+
+    int card_h = ry - y;
+    if (card_h < fl::scale_px(380)) card_h = fl::scale_px(380);
+
     fl::host_decor_card(host, x, y, left_w, card_h);
     fl::host_decor_card(host, rx, y, right_w, card_h);
 
     // Left column: online catalog
-    MoveWindow(s_labels[6], x + pad, y + fl::scale_px(10), left_w - pad * 2, fl::scale_px(24), TRUE);
-    int row2 = y + fl::scale_px(42);
-    int refresh_w = fl::scale_px(74);
-    MoveWindow(s_search, x + pad, row2, left_w - pad * 2 - refresh_w - fl::scale_px(6), fl::scale_px(28), TRUE);
-    MoveWindow(s_refresh, x + left_w - pad - refresh_w, row2, refresh_w, fl::scale_px(28), TRUE);
-    int list_y = row2 + fl::scale_px(28) + fl::scale_px(8);
+    MoveWindow(s_labels[6], x + pad, y + fl::scale_px(12), left_w - pad * 2, sec_h, TRUE);
+    int row2 = y + fl::scale_px(12) + sec_h + fl::scale_px(8);
+    int refresh_w = button_w_fit(s_refresh, fl::scale_px(72));
+    int search_w = left_w - pad * 2 - refresh_w - fl::scale_px(6);
+    if (search_w < fl::scale_px(60)) search_w = fl::scale_px(60);
+    MoveWindow(s_search, x + pad, row2, search_w, field_h, TRUE);
+    MoveWindow(s_refresh, x + left_w - pad - refresh_w, row2, refresh_w, field_h, TRUE);
+    int list_y = row2 + field_h + fl::scale_px(8);
     int list_h = y + card_h - pad - list_y;
     if (list_h < fl::scale_px(80)) list_h = fl::scale_px(80);
     MoveWindow(s_list, x + pad, list_y, left_w - pad * 2, list_h, TRUE);
-
-    // Right column: form
-    int lx = rx + pad;
-    int inner_w = right_w - pad * 2;
-    int label_w = fl::scale_px(118);
-    int cx = lx + label_w;
-    int cw = inner_w - label_w;
-    int ry = y + fl::scale_px(14);
-    int row_h = fl::scale_px(32);
-    int fh = fl::scale_px(28);
-    int small_btn = fl::scale_px(64);
-
-    HWND fields[6] = {s_distro, s_name, s_loc, s_from, s_version, s_vhdsize};
-    (void)fields;
-    MoveWindow(s_labels[0], lx, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
-    MoveWindow(s_distro, cx, ry, cw, fl::scale_px(200), TRUE);
-    ry += row_h;
-    MoveWindow(s_labels[1], lx, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
-    MoveWindow(s_name, cx, ry, cw, fh, TRUE);
-    ry += row_h;
-    MoveWindow(s_labels[2], lx, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
-    MoveWindow(s_loc, cx, ry, cw - small_btn - fl::scale_px(6), fh, TRUE);
-    MoveWindow(s_loc_browse, cx + cw - small_btn, ry, small_btn, fh, TRUE);
-    ry += row_h;
-    MoveWindow(s_labels[3], lx, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
-    MoveWindow(s_from, cx, ry, cw - small_btn - fl::scale_px(6), fh, TRUE);
-    MoveWindow(s_from_browse, cx + cw - small_btn, ry, small_btn, fh, TRUE);
-    ry += row_h;
-    MoveWindow(s_labels[4], lx, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
-    MoveWindow(s_version, cx, ry, fl::scale_px(96), fl::scale_px(200), TRUE);
-    MoveWindow(s_vhdsize, cx + fl::scale_px(104), ry, cw - fl::scale_px(104), fh, TRUE);
-    ry += row_h + fl::scale_px(2);
-
-    // Toggle switches
-    int th = fl::scale_px(26);
-    MoveWindow(s_legacy, lx, ry, inner_w, th, TRUE);
-    ry += fl::scale_px(28);
-    int colw = inner_w / 2;
-    MoveWindow(s_web, lx, ry, colw, th, TRUE);
-    MoveWindow(s_nolaunch, lx + colw, ry, colw, th, TRUE);
-    ry += fl::scale_px(28);
-    MoveWindow(s_nodist, lx, ry, colw, th, TRUE);
-    MoveWindow(s_wsl1, lx + colw, ry, colw, th, TRUE);
-    ry += fl::scale_px(28);
-    MoveWindow(s_inbox, lx, ry, colw, th, TRUE);
-    MoveWindow(s_fixedvhd, lx + colw, ry, colw, th, TRUE);
-    ry += fl::scale_px(32);
-    MoveWindow(s_install, lx, ry, fl::scale_px(150), fl::scale_px(34), TRUE);
-    MoveWindow(s_hint, lx + fl::scale_px(160), ry + fl::scale_px(6), inner_w - fl::scale_px(160), fl::scale_px(44), TRUE);
 }
 
 bool handle_command(HWND ctrl, int id, int code)

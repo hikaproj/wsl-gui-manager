@@ -993,6 +993,18 @@ static void test_layout()
                     CHECK(!f.header.intersects(f.dock));
                     CHECK(!f.body.intersects(f.dock));
                     CHECK(!f.header.intersects(f.body));
+
+                    // Font-metric heights passed by the UI layer are respected.
+                    int hh = scale_px(64, dpi);
+                    int dh = expanded ? scale_px(190, dpi) : scale_px(58, dpi);
+                    FrameLayout fm = frame_layout(w, h, dpi, expanded != 0, wl < 1040, hh, dh);
+                    CHECK_EQ(fm.header.h, hh);
+                    CHECK_EQ(fm.dock.h, dh);
+                    CHECK(fm.body.y >= fm.header.bottom());
+                    CHECK(fm.body.bottom() <= fm.dock.y);
+                    CHECK(fm.dock.bottom() <= h);
+                    CHECK(fm.body.h >= 0);
+
                     // 8 nav items stay above the theme button.
                     Rect last_nav = sidebar_nav_item(f.sidebar_w, h, kNavItemCount - 1, dpi);
                     Rect theme_btn = sidebar_theme_button(f.sidebar_w, h, dpi);
@@ -1009,13 +1021,15 @@ static void test_layout()
                             CHECK(a.y > b.y);
                         }
                     }
-                    // KPI cards never overlap and stay within the body width.
+                    // KPI cards never overlap and stay within the body width
+                    // (height is derived from font metrics in the UI).
                     int gap = scale_px(12, dpi);
-                    int kh = scale_px(64, dpi);
+                    int kh = scale_px(80, dpi);
                     std::vector<Rect> k = kpi_rects(0, 0, f.body.w, dpi, gap, kh);
                     CHECK_EQ(std::to_string(k.size()), std::string("4"));
                     int total_h = kpi_total_height(f.body.w, dpi, gap, kh);
                     for (size_t i = 0; i < k.size(); ++i) {
+                        CHECK_EQ(k[i].h, kh);
                         CHECK(k[i].x >= 0);
                         CHECK(k[i].right() <= f.body.w);
                         CHECK(k[i].bottom() <= total_h);
@@ -1023,22 +1037,6 @@ static void test_layout()
                             CHECK(!k[i].intersects(k[j]));
                         }
                     }
-                    // Distro card action buttons are inside the card and never overlap.
-                    int cw = f.body.w;
-                    Rect card{0, 0, cw, distro_card_height(dpi)};
-                    DistroActionRects ar = distro_action_rects(card, dpi);
-                    Rect all[4] = {ar.terminal, ar.toggle, ar.folder, ar.more};
-                    for (int i = 0; i < 4; ++i) {
-                        CHECK(all[i].x >= 0);
-                        CHECK(all[i].right() <= card.right());
-                        CHECK(all[i].y >= 0);
-                        CHECK(all[i].bottom() <= card.bottom());
-                        for (int j = i + 1; j < 4; ++j) {
-                            CHECK(!all[i].intersects(all[j]));
-                        }
-                    }
-                    // Text column keeps a reasonable width at the minimum window size.
-                    CHECK(ar.terminal.x - card.x >= scale_px(150, dpi));
                 }
             }
         }
@@ -1046,6 +1044,85 @@ static void test_layout()
 }
 
 // ---------------------------------------------------------------------------
+// Source audit: every offscreen bitmap is initialised with a background fill
+// before anything is drawn, and no GDI+ custom-painted control remains.
+static fs::path find_repo_root()
+{
+    fs::path here = fs::path(__FILE__).parent_path();
+    std::error_code ec;
+    for (int up = 0; up < 4; ++up) {
+        fs::path candidate = fs::weakly_canonical(here, ec);
+        if (fs::exists(candidate / "src" / "core" / "i18n.cpp")) return candidate;
+        here = here / "..";
+    }
+    for (const char* cand : {".", "..", "../..", "wsl-gui-manager"}) {
+        if (fs::exists(fs::path(cand) / "src" / "core" / "i18n.cpp")) return fs::path(cand);
+    }
+    return fs::path();
+}
+
+static void test_ui_source_audit()
+{
+    section("ui.source_audit");
+    fs::path root = find_repo_root();
+    CHECK(!root.empty());
+    if (root.empty()) return;
+    std::error_code ec;
+    int bitmaps = 0;
+    int unfilled = 0;
+    int gdiplus = 0;
+    int old_custom_classes = 0;
+    for (const auto& entry : fs::directory_iterator(root / "src" / "ui", ec)) {
+        std::string ext = entry.path().extension().string();
+        if (ext != ".cpp" && ext != ".h") continue;
+        std::ifstream in(entry.path(), std::ios::binary);
+        std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (content.find("Gdiplus") != std::string::npos) ++gdiplus;
+        if (content.find("FluentButton") != std::string::npos || content.find("FluentToggle") != std::string::npos)
+            ++old_custom_classes;
+        std::vector<std::string> lines;
+        {
+            std::string cur;
+            for (char c : content) {
+                if (c == '\n') {
+                    lines.push_back(cur);
+                    cur.clear();
+                } else {
+                    cur.push_back(c);
+                }
+            }
+            if (!cur.empty()) lines.push_back(cur);
+        }
+        for (size_t i = 0; i < lines.size(); ++i) {
+            if (lines[i].find("CreateCompatibleBitmap") == std::string::npos) continue;
+            ++bitmaps;
+            bool filled = false;
+            for (size_t j = i; j < lines.size() && j <= i + 30; ++j) {
+                if (lines[j].find("FillRect(") != std::string::npos ||
+                    lines[j].find("gdi_fill(") != std::string::npos) {
+                    filled = true;
+                    break;
+                }
+            }
+            if (!filled) {
+                ++unfilled;
+                std::cout << "  unfilled CreateCompatibleBitmap in " << entry.path().filename().string() << ":" << (i + 1) << "\n";
+            }
+        }
+    }
+    std::cout << "  offscreen bitmaps=" << bitmaps << " unfilled=" << unfilled << "\n";
+    CHECK(bitmaps >= 2);
+    CHECK_EQ(std::to_string(unfilled), std::string("0"));
+    CHECK_EQ(std::to_string(gdiplus), std::string("0"));
+    CHECK_EQ(std::to_string(old_custom_classes), std::string("0"));
+
+    // Standard Win32 button class (WC_BUTTONW) is used for buttons and check boxes.
+    std::ifstream fh(root / "src" / "ui" / "fluent.h");
+    std::string fhs((std::istreambuf_iterator<char>(fh)), std::istreambuf_iterator<char>());
+    CHECK(fhs.find("kButtonClass = L\"BUTTON\"") != std::string::npos);
+    CHECK(fhs.find("kToggleClass = L\"BUTTON\"") != std::string::npos);
+}
+
 static void test_i18n_ui_refs()
 {
     section("i18n.refs");
@@ -1144,6 +1221,7 @@ int main()
     test_i18n();
     test_theme();
     test_layout();
+    test_ui_source_audit();
     test_i18n_ui_refs();
 
     std::cout << "----------------------------------------\n";

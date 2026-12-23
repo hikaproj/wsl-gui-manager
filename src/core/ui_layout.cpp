@@ -1,4 +1,4 @@
-// WSL GUI Manager - pure layout geometry for the Fluent frame
+// WSL GUI Manager - pure layout geometry for the native frame
 // Copyright (c) 2026 Hikaproj - MIT License
 #include "ui_layout.h"
 
@@ -11,7 +11,8 @@ int scale_px(int px, int dpi)
     return v < 1 ? 1 : v;
 }
 
-FrameLayout frame_layout(int width, int height, int dpi, bool dock_expanded, bool compact_sidebar)
+FrameLayout frame_layout(int width, int height, int dpi, bool dock_expanded, bool compact_sidebar,
+                         int header_h, int dock_h)
 {
     FrameLayout f;
     auto S_ = [&](int px) { return scale_px(px, dpi); };
@@ -19,8 +20,8 @@ FrameLayout frame_layout(int width, int height, int dpi, bool dock_expanded, boo
     f.sidebar_w = S_(sidebar_wide);
     int margin = S_(20);
     int top = S_(14);
-    int header_h = S_(56);
-    int dock_h = dock_expanded ? S_(172) : S_(56);
+    int hh = header_h > 0 ? header_h : S_(56);
+    int dh = dock_h > 0 ? dock_h : (dock_expanded ? S_(172) : S_(56));
     int bottom_margin = S_(14);
 
     int content_x = f.sidebar_w + margin;
@@ -30,15 +31,15 @@ FrameLayout frame_layout(int width, int height, int dpi, bool dock_expanded, boo
     f.header.x = content_x;
     f.header.y = top;
     f.header.w = content_w;
-    f.header.h = header_h;
+    f.header.h = hh;
 
     int dock_bottom = height - bottom_margin;
     f.dock.x = content_x;
     f.dock.w = content_w;
-    f.dock.h = dock_h;
-    f.dock.y = dock_bottom - dock_h;
+    f.dock.h = dh;
+    f.dock.y = dock_bottom - dh;
 
-    int body_top = top + header_h + S_(4);
+    int body_top = top + hh + S_(4);
     int body_bottom = f.dock.y - S_(10);
     f.body.x = content_x;
     f.body.y = body_top;
@@ -102,7 +103,7 @@ Rect sidebar_status_area(int sidebar_w, int height, int dpi)
 std::vector<Rect> kpi_rects(int x, int y, int width, int dpi, int gap, int height)
 {
     std::vector<Rect> out;
-    int cols = (width >= scale_px(660, dpi)) ? 4 : 2;
+    int cols = (width >= scale_px(720, dpi)) ? 4 : 2;
     int cw = (width - gap * (cols - 1)) / cols;
     if (cw < 1) cw = 1;
     for (int i = 0; i < 4; ++i) {
@@ -120,52 +121,9 @@ std::vector<Rect> kpi_rects(int x, int y, int width, int dpi, int gap, int heigh
 
 int kpi_total_height(int width, int dpi, int gap, int height)
 {
-    int cols = (width >= scale_px(660, dpi)) ? 4 : 2;
+    int cols = (width >= scale_px(720, dpi)) ? 4 : 2;
     int rows = cols == 4 ? 1 : 2;
     return rows * height + (rows - 1) * gap;
-}
-
-DistroActionRects distro_action_rects(const Rect& card, int dpi)
-{
-    auto S_ = [&](int px) { return scale_px(px, dpi); };
-    int gap = S_(6);
-    int btn_h = S_(30);
-    int more_w = S_(34);
-    int folder_w = S_(84);
-    int toggle_w = S_(86);
-    int term_w = S_(92);
-    int cy = card.y + (card.h - btn_h) / 2;
-    int x = card.right() - S_(14);
-
-    DistroActionRects r;
-    r.more.x = x - more_w;
-    r.more.y = cy;
-    r.more.w = more_w;
-    r.more.h = btn_h;
-    x = r.more.x - gap;
-
-    r.folder.x = x - folder_w;
-    r.folder.y = cy;
-    r.folder.w = folder_w;
-    r.folder.h = btn_h;
-    x = r.folder.x - gap;
-
-    r.toggle.x = x - toggle_w;
-    r.toggle.y = cy;
-    r.toggle.w = toggle_w;
-    r.toggle.h = btn_h;
-    x = r.toggle.x - gap;
-
-    r.terminal.x = x - term_w;
-    r.terminal.y = cy;
-    r.terminal.w = term_w;
-    r.terminal.h = btn_h;
-    return r;
-}
-
-int distro_card_height(int dpi)
-{
-    return scale_px(78, dpi);
 }
 
 } // namespace uilayout

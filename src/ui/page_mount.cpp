@@ -32,7 +32,7 @@ HWND s_name = nullptr;
 HWND s_mount = nullptr;
 HWND s_unmount = nullptr;
 HWND s_unmount_all = nullptr;
-HWND s_labels[6]{};
+HWND s_labels[5]{};
 HWND s_hint = nullptr;
 
 void update_preview()
@@ -54,7 +54,7 @@ void update_preview()
 
 void relocalize()
 {
-    const char* keys[6] = {"mount.disk_path", "mount.type", "mount.options", "mount.partition", "mount.name", "cui.distro"};
+    const char* keys[5] = {"mount.disk_path", "mount.type", "mount.options", "mount.partition", "mount.name"};
     for (int i = 0; i < 5; ++i) set_text(s_labels[i], trs(keys[i]));
     set_text(s_browse, trs("mount.browse_vhd"));
     set_text(s_listdisks, trs("mount.list_disks"));
@@ -86,46 +86,85 @@ void layout(const RECT& area)
     int y = area.top;
     int W = area.right - area.left;
     int pad = fl::scale_px(16);
-    int avail = area.bottom - area.top;
-    int card_h = fl::scale_px(280);
-    if (avail > card_h) card_h = avail;
-    fl::host_decor_card(host, x, y, W, card_h);
+    int field_h = ui_field_h();
+    int btn_h = ui_button_h();
+    int step = field_h + fl::scale_px(10);
     int inner_x = x + pad;
     int inner_w = W - pad * 2;
-    int label_w = fl::scale_px(140);
-    int cx = inner_x + label_w + fl::scale_px(8);
-    int cw = inner_w - label_w - fl::scale_px(8);
-    int ry = y + fl::scale_px(14);
-    int fh = fl::scale_px(28);
-    int step = fl::scale_px(34);
+    if (inner_w < fl::scale_px(200)) inner_w = fl::scale_px(200);
 
-    MoveWindow(s_labels[0], inner_x, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
-    MoveWindow(s_path, cx, ry, cw - fl::scale_px(100), fh, TRUE);
-    MoveWindow(s_browse, inner_x + inner_w - fl::scale_px(94), ry, fl::scale_px(94), fh, TRUE);
+    int lw = max_label_width({s_labels[0], s_labels[2], s_labels[4]}, fl::scale_px(100)) + fl::scale_px(10);
+    if (lw > inner_w - fl::scale_px(240)) lw = inner_w - fl::scale_px(240);
+    if (lw < fl::scale_px(60)) lw = fl::scale_px(60);
+    int cx = inner_x + lw;
+    int cw = inner_w - lw;
+    int ry = y + pad;
+
+    int browse_w = button_w_fit(s_browse, fl::scale_px(96));
+    move_label(s_labels[0], inner_x, ry, field_h, lw - fl::scale_px(6));
+    int path_w = cw - browse_w - fl::scale_px(6);
+    if (path_w < fl::scale_px(60)) path_w = fl::scale_px(60);
+    MoveWindow(s_path, cx, ry, path_w, field_h, TRUE);
+    if (cx + path_w + fl::scale_px(6) + browse_w > inner_x + inner_w) {
+        browse_w = inner_x + inner_w - (cx + path_w + fl::scale_px(6));
+        if (browse_w < fl::scale_px(50)) browse_w = fl::scale_px(50);
+    }
+    MoveWindow(s_browse, cx + path_w + fl::scale_px(6), ry, browse_w, field_h, TRUE);
     ry += step;
 
-    MoveWindow(s_vhd, inner_x, ry, fl::scale_px(150), fl::scale_px(26), TRUE);
-    MoveWindow(s_bare, inner_x + fl::scale_px(170), ry, fl::scale_px(220), fl::scale_px(26), TRUE);
+    int half = (inner_w - fl::scale_px(16)) / 2;
+    int hv = checkbox_h(s_vhd, half);
+    int hb = checkbox_h(s_bare, half);
+    int h = hv > hb ? hv : hb;
+    MoveWindow(s_vhd, inner_x, ry, half, hv, TRUE);
+    MoveWindow(s_bare, inner_x + half + fl::scale_px(16), ry, half, hb, TRUE);
+    ry += h + fl::scale_px(10);
+
+    // Type + partition row (wraps the partition field to a second line if needed)
+    int lw1 = text_w_for(s_labels[1], get_text(s_labels[1])) + fl::scale_px(10);
+    if (lw1 < fl::scale_px(44)) lw1 = fl::scale_px(44);
+    int type_w = fl::scale_px(140);
+    int lw3 = text_w_for(s_labels[3], get_text(s_labels[3])) + fl::scale_px(10);
+    if (lw3 < fl::scale_px(44)) lw3 = fl::scale_px(44);
+    int part_w = fl::scale_px(88);
+    move_label(s_labels[1], inner_x, ry, field_h, lw1);
+    int tx = inner_x + lw1;
+    if (tx + type_w > inner_x + inner_w) type_w = inner_x + inner_w - tx;
+    if (type_w < fl::scale_px(60)) type_w = fl::scale_px(60);
+    MoveWindow(s_type, tx, ry, type_w, fl::scale_px(200), TRUE);
+    int px = tx + type_w + fl::scale_px(16);
+    if (px + lw3 + part_w <= inner_x + inner_w) {
+        move_label(s_labels[3], px, ry, field_h, lw3);
+        MoveWindow(s_partition, px + lw3, ry, part_w, field_h, TRUE);
+        ry += step;
+    } else {
+        ry += step;
+        move_label(s_labels[3], inner_x, ry, field_h, lw);
+        int pw = cw;
+        if (pw < fl::scale_px(60)) pw = fl::scale_px(60);
+        MoveWindow(s_partition, cx, ry, pw > fl::scale_px(160) ? fl::scale_px(160) : pw, field_h, TRUE);
+        ry += step;
+    }
+
+    move_label(s_labels[2], inner_x, ry, field_h, lw - fl::scale_px(6));
+    MoveWindow(s_options, cx, ry, cw, field_h, TRUE);
     ry += step;
 
-    MoveWindow(s_labels[1], inner_x, ry + fl::scale_px(4), fl::scale_px(70), fl::scale_px(20), TRUE);
-    MoveWindow(s_type, inner_x + fl::scale_px(72), ry, fl::scale_px(140), fl::scale_px(200), TRUE);
-    MoveWindow(s_labels[3], inner_x + fl::scale_px(224), ry + fl::scale_px(4), fl::scale_px(120), fl::scale_px(20), TRUE);
-    MoveWindow(s_partition, inner_x + fl::scale_px(350), ry, fl::scale_px(80), fh, TRUE);
-    ry += step;
-
-    MoveWindow(s_labels[2], inner_x, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
-    MoveWindow(s_options, cx, ry, cw, fh, TRUE);
-    ry += step;
-
-    MoveWindow(s_labels[4], inner_x, ry + fl::scale_px(4), label_w, fl::scale_px(20), TRUE);
-    MoveWindow(s_name, cx, ry, cw, fh, TRUE);
+    move_label(s_labels[4], inner_x, ry, field_h, lw - fl::scale_px(6));
+    MoveWindow(s_name, cx, ry, cw, field_h, TRUE);
     ry += step + fl::scale_px(4);
 
     std::vector<HWND> btns = {s_mount, s_unmount, s_unmount_all, s_listdisks};
-    ry = flow_buttons(g_app.hwnd, btns, inner_x, ry, inner_x + inner_w, fl::scale_px(30), fl::scale_px(8), fl::scale_px(6));
+    ry = flow_buttons(g_app.hwnd, btns, inner_x, ry, inner_x + inner_w, btn_h, fl::scale_px(8), fl::scale_px(6));
     ry += fl::scale_px(10);
-    MoveWindow(s_hint, inner_x, ry, inner_w, fl::scale_px(20), TRUE);
+    int hint_h = wrap_h_for(s_hint, inner_w);
+    MoveWindow(s_hint, inner_x, ry, inner_w, hint_h, TRUE);
+    ry += hint_h + pad;
+
+    int card_h = ry - y;
+    int avail = area.bottom - area.top;
+    if (card_h < avail) card_h = avail;
+    fl::host_decor_card(host, x, y, W, card_h);
 }
 
 bool handle_command(HWND ctrl, int id, int code)
@@ -207,7 +246,7 @@ bool handle_command(HWND ctrl, int id, int code)
 void mount_create()
 {
     HWND parent = g_app.hwnd;
-    for (int i = 0; i < 6; ++i) s_labels[i] = make_static(parent, ID_M_LBL_BASE + i, "");
+    for (int i = 0; i < 5; ++i) s_labels[i] = make_static(parent, ID_M_LBL_BASE + i, "");
     s_path = make_edit(parent, ID_M_PATH);
     s_browse = make_button_style(parent, ID_M_BROWSE, "", fl::BtnStyle::Secondary);
     s_listdisks = make_button_style(parent, ID_M_LISTDISKS, "", fl::BtnStyle::Secondary);

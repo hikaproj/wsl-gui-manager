@@ -1,4 +1,4 @@
-// WSL GUI Manager - pure layout geometry for the Fluent frame (unit tested)
+// WSL GUI Manager - pure layout geometry for the native frame (unit tested)
 // Copyright (c) 2026 Hikaproj - MIT License
 #pragma once
 
@@ -19,7 +19,7 @@ struct Rect {
         if (empty() || o.empty()) return false;
         return x < o.right() && o.x < right() && y < o.bottom() && o.y < bottom();
     }
-    bool contains(int px, int py) const { return px >= x && py >= y && px < right() && py < bottom(); }
+    bool contains(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
 };
 
 int scale_px(int px, int dpi);
@@ -32,7 +32,10 @@ struct FrameLayout {
 };
 
 // Computes the shell layout for a client area of width x height at the given DPI.
-FrameLayout frame_layout(int width, int height, int dpi, bool dock_expanded, bool compact_sidebar);
+// header_h and dock_h override the baseline heights when > 0 (font-metric based
+// heights computed by the UI layer).
+FrameLayout frame_layout(int width, int height, int dpi, bool dock_expanded, bool compact_sidebar,
+                         int header_h = 0, int dock_h = 0);
 
 // Sidebar: navigation items (8 pages), theme button and status area, relative to the client area.
 Rect sidebar_nav_item(int sidebar_w, int height, int index, int dpi);
@@ -44,15 +47,5 @@ constexpr int kNavItemCount = 8;
 // Four KPI cards: 4 columns when wide enough, otherwise 2 x 2.
 std::vector<Rect> kpi_rects(int x, int y, int width, int dpi, int gap, int height);
 int kpi_total_height(int width, int dpi, int gap, int height);
-
-// Action buttons on the right side of a distribution card row.
-struct DistroActionRects {
-    Rect terminal;
-    Rect toggle;
-    Rect folder;
-    Rect more;
-};
-DistroActionRects distro_action_rects(const Rect& card, int dpi);
-int distro_card_height(int dpi);
 
 } // namespace uilayout

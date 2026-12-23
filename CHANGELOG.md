@@ -2,6 +2,24 @@
 
 All notable changes to WSL GUI Manager are documented here.
 
+## [1.1.2] - 2026-12-23
+
+### Fixed - broken UI on real Windows machines (critical)
+- **Black buttons fixed**: the custom GDI+ `FluentButton` / `FluentToggle` controls painted translucent rounded shapes over an uninitialised `CreateCompatibleBitmap` (RGB(0,0,0)), so non-hovered buttons and corners showed black. They are replaced with the real Windows `WC_BUTTONW` class (ComCtl v6 visual styles): `BS_PUSHBUTTON` for normal actions, `BS_DEFPUSHBUTTON` for primary actions, `BS_AUTOCHECKBOX | BS_MULTILINE` for check boxes, with the `Explorer` theme in light mode and `DarkMode_Explorer` in dark mode. Hover, focus, pressed and checked states are now drawn by Windows itself.
+- **Clipped text and digits fixed**: every row height, label height, button width/height, wrapped check-box height, KPI card height and header/dock height is now derived from real GDI font metrics (`GetTextMetricsW`: `tmHeight + tmExternalLeading`, `DrawTextW(DT_CALCRECT)`) and measured localized strings. Fonts are generated from the Windows system message font (`SPI_GETNONCLIENTMETRICS`).
+- **Distorted icons fixed**: hand-drawn GDI+ vector sidebar icons were removed. The sidebar uses clean text navigation; the app icon is the real `assets/app.ico` resource loaded with `LoadImageW` and drawn with `DrawIconEx`.
+- **Opaque offscreen drawing**: every `CreateCompatibleBitmap` surface (main frame, page host) is initialised with `FillRect` before anything is drawn. Zero unpainted bitmaps remain.
+- **Dashboard standard ListView**: the custom distribution card list is replaced by a standard `WC_LISTVIEWW` report view (`Explorer` theme, full-row selection, double buffering) with columns Name / State / WSL / Default / VHDX location / Disk size and a standard action button bar (Terminal, Start, Stop, Restart, Set default, Explorer, Move..., Change WSL version..., Unregister).
+- **Pages re-laid out by metrics**: Install, Transfer, Templates, Mount, Config editor, System, Settings and the CUI / prompt dialogs use measured label columns and button widths, wrapped multi-line check boxes and dynamic card heights so Japanese, English and the other six languages fit at any DPI.
+- **Theme**: light/dark automatic following and manual System / Light / Dark switching retained; dark mode uses `DarkMode_Explorer` / `DarkMode_CFD` themes and explicit `WM_CTLCOLOR*` colours. Mica is no longer requested (flat background with Windows 11 rounded corners and dark title bar).
+
+### Verification
+- Unit tests (`scripts/test-linux.sh`): all checks passed (10826 checks, 0 failures), including a source audit that every offscreen bitmap is filled and no GDI+ custom control remains.
+- `scripts/check-emoji.py .`: 0 emoji. `scripts/check-msix-assets.py`: OK (Version 1.1.2.0).
+- Windows cross build (LLVM-MinGW, `-Wall -Wextra`): zero warnings and zero errors.
+- `makensis -WX wsl-gui-manager.nsi`: zero warnings and zero errors.
+- GitHub Actions (MSVC CI) on tag `v1.1.2`: success.
+
 ## [1.1.1] - 2026-12-23
 
 ### Fixed - installer and uninstaller hang (critical hotfix)

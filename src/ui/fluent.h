@@ -1,4 +1,4 @@
-// WSL GUI Manager - Fluent Design UI toolkit (GDI+ custom drawing, Win32 controls)
+// WSL GUI Manager - Native Windows control toolkit (standard controls, GDI drawing)
 // Copyright (c) 2026 Hikaproj - MIT License
 #pragma once
 
@@ -11,9 +11,6 @@
 #include <windows.h>
 #include <commctrl.h>
 
-#include <objidl.h>
-#include <gdiplus.h>
-
 #include <string>
 #include <vector>
 
@@ -22,15 +19,17 @@
 namespace fl {
 
 // ---------------------------------------------------------------------------
-// Custom window classes
-constexpr const wchar_t* kButtonClass = L"FluentButton";
-constexpr const wchar_t* kToggleClass = L"FluentToggle";
+// Control window classes. Buttons and check boxes use the real Win32 system
+// class (WC_BUTTONW) with ComCtl v6 visual styles from the manifest, so hover,
+// focus, pressed and checked states come from Windows itself.
+constexpr const wchar_t* kButtonClass = L"BUTTON";
+constexpr const wchar_t* kToggleClass = L"BUTTON";
 constexpr const wchar_t* kHostClass = L"FluentPageHost";
 
 // ---------------------------------------------------------------------------
-// Control messages
+// Control messages (kept for source compatibility with earlier versions)
 constexpr UINT kMsgButtonStyle = WM_APP + 101; // WPARAM = BtnStyle
-constexpr UINT kMsgButtonIcon = WM_APP + 102;  // WPARAM = Icon
+constexpr UINT kMsgButtonIcon = WM_APP + 102;  // WPARAM = Icon (stored, no custom paint)
 constexpr UINT kMsgButtonAccent = WM_APP + 103;
 constexpr UINT kMsgHostRelayout = WM_APP + 120; // sent to the window owning a page host after scrolling
 
@@ -164,20 +163,24 @@ HBRUSH window_brush();
 int scale_px(int px);
 
 // ---------------------------------------------------------------------------
-// Drawing helpers (GDI+)
-Gdiplus::Color col(COLORREF c, BYTE alpha = 255);
-COLORREF blend(COLORREF a, COLORREF b, int b_percent);
-void fill_round(Gdiplus::Graphics& g, float x, float y, float w, float h, float r, const Gdiplus::Color& c);
-void stroke_round(Gdiplus::Graphics& g, float x, float y, float w, float h, float r, const Gdiplus::Color& c, float sw = 1.0f);
-void fill_rect(Gdiplus::Graphics& g, float x, float y, float w, float h, const Gdiplus::Color& c);
-void text(Gdiplus::Graphics& g, HDC hdc, const std::wstring& s, const Gdiplus::RectF& r, HFONT font, const Gdiplus::Color& color,
-          int flags);
+// Text metrics (font based; prevents clipped digits and labels at any DPI)
 int text_width(HDC hdc, const std::wstring& s, HFONT font);
-int text_height(HDC hdc, HFONT font);
-void draw_icon(Gdiplus::Graphics& g, Icon icon, float x, float y, float size, const Gdiplus::Color& c, float sw = 1.6f);
+int text_height(HDC hdc, HFONT font); // line height (tmHeight + tmExternalLeading)
+int line_height(HFONT font);
+int line_height_kind(int kind);
+int wrapped_text_height(const std::wstring& s, int width, HFONT font);
 
 // ---------------------------------------------------------------------------
-// Custom controls helpers
+// Plain GDI drawing helpers. Every offscreen bitmap is filled with FillRect
+// before any of these draw into it; nothing relies on transparent pixels.
+COLORREF blend(COLORREF a, COLORREF b, int b_percent);
+void gdi_fill(HDC dc, const RECT& rc, COLORREF color);
+void gdi_frame(HDC dc, const RECT& rc, COLORREF color, int width = 1);
+void gdi_round_fill(HDC dc, const RECT& rc, int radius, COLORREF fill, COLORREF border, int border_width = 1);
+void gdi_draw_text(HDC dc, const std::wstring& s, const RECT& rc, HFONT font, COLORREF color, UINT flags);
+
+// ---------------------------------------------------------------------------
+// Standard control helpers
 void set_button_style(HWND btn, BtnStyle style);
 void set_button_icon(HWND btn, Icon icon);
 void toggle_set(HWND toggle, bool checked);
@@ -188,7 +191,7 @@ void host_relayout_page(HWND host);
 void host_decor_reset(HWND host);
 void host_decor_card(HWND host, int x, int y, int w, int h);
 void host_decor_card_accent(HWND host, int x, int y, int w, int h);
-void host_decor_round(HWND host, int x, int y, int w, int h); // plain rounded surface card
+void host_decor_round(HWND host, int x, int y, int w, int h); // plain surface card
 void host_scroll_by(HWND host, int delta);
 int host_scroll_y(HWND host);
 void host_set_scroll_y(HWND host, int y);

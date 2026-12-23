@@ -3,11 +3,12 @@
 Leichte native Windows-Desktopanwendung zur Verwaltung von WSL2. Nur C++17 und Win32-API (kein Electron, WebView2, Qt oder .NET).
 
 - Herausgeber: Hikaproj
-- Version: 1.1.1
+- Version: 1.1.2
 - Lizenz: MIT License
 - Sprachen: 日本語 / English / 简体中文 / 繁體中文 / 한국어 / Español / Français / Deutsch
 
 ## Neu in v1.1.0
+- v1.1.2: Schaltflächen, Kontrollkästchen und die Dashboard-Liste verwenden jetzt standardmäßige native Windows-Steuerelemente mit schriftmetrikbasiertem Layout; schwarze Schaltflächen, abgeschnittene Texte/Zahlen und verzerrte Icons sind behoben. Die Seitenleiste nutzt eine klare Textnavigation und das echte app.ico-Symbol.
 - v1.1.1 Hotfix: Alle Installations- und Deinstallationsschritte schreiben jetzt ihren Fortschritt ins Protokoll; `--quit` wird nur noch an v1.1.0 oder neuer gesendet und alle Prozess-Stopp-Befehle haben ein Zeitlimit von 4 Sekunden, sodass der Installer beim Update von v1.0.0 nicht mehr hängen bleibt.
 - Vollständig neues Fluent-Design: Seitenleiste mit Vektor-Icons, Seitenkopf, abgerundete Karten, KPI-Karten und Distributionskarten, animierte Schalter und eigene Fluent-Schaltflächen.
 - Helles / dunkles Design folgt Windows automatisch oder manuell (System / Hell / Dunkel) in Einstellungen, Seitenleisten-Schaltfläche und Infobereichsmenü; dunkle DWM-Titelleiste, abgerundete Ecken und Mica-Anfrage unter Windows 11, Systemakzentfarbe.

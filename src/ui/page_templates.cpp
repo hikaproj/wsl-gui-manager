@@ -116,23 +116,32 @@ void layout(const RECT& area)
     int x = area.left;
     int y = area.top;
     int W = area.right - area.left;
+    int field_h = ui_field_h();
+    int btn_h = ui_button_h();
+    int cap_h = fl::line_height_kind(fl::FK_CAPTION) + fl::scale_px(2);
     int sw = fl::scale_px(280);
     if (sw > W - fl::scale_px(180)) sw = W / 2;
-    MoveWindow(s_search, x, y, sw, fl::scale_px(32), TRUE);
-    MoveWindow(s_summary, x + sw + fl::scale_px(12), y + fl::scale_px(7), W - sw - fl::scale_px(12), fl::scale_px(20), TRUE);
-    y += fl::scale_px(32) + fl::scale_px(8);
+    if (sw < fl::scale_px(120)) sw = fl::scale_px(120);
+    MoveWindow(s_search, x, y, sw, field_h, TRUE);
+    int sum_h = cap_h;
+    int sum_y = y + (field_h - sum_h) / 2;
+    MoveWindow(s_summary, x + sw + fl::scale_px(12), sum_y, W - sw - fl::scale_px(12), sum_h, TRUE);
+    y += field_h + fl::scale_px(8);
 
     std::vector<HWND> btns = {s_add_copy, s_add_ref, s_use, s_delete, s_open_folder, s_refresh};
-    y = flow_buttons(g_app.hwnd, btns, x, y, area.right, fl::scale_px(30), fl::scale_px(8), fl::scale_px(6));
+    y = flow_buttons(g_app.hwnd, btns, x, y, area.right, btn_h, fl::scale_px(8), fl::scale_px(6));
     y += fl::scale_px(8);
 
-    int hint_h = fl::scale_px(20);
+    int hint_h = wrap_h_for(s_hint, W);
     int hint_y = area.bottom - hint_h;
     int card_h = hint_y - fl::scale_px(6) - y;
     if (card_h < fl::scale_px(120)) card_h = fl::scale_px(120);
     fl::host_decor_card(host, x, y, W, card_h);
     int lpad = fl::scale_px(10);
-    MoveWindow(s_list, x + lpad, y + lpad, W - lpad * 2, card_h - lpad * 2, TRUE);
+    int list_y = y + lpad;
+    int list_h = card_h - lpad * 2;
+    if (list_h < fl::scale_px(60)) list_h = fl::scale_px(60);
+    MoveWindow(s_list, x + lpad, list_y, W - lpad * 2, list_h, TRUE);
     MoveWindow(s_hint, x, hint_y, W, hint_h, TRUE);
 }
 
