@@ -62,7 +62,7 @@ it does not send user data to the maintainer or any third party.
   "Free code signing provided by SignPath.io, certificate by SignPath Foundation" は
   承認後に適用される署名の案内です。
 - Team roles: Committers / Reviewers / Approvers はすべて [@hikaproj](https://github.com/hikaproj)
-  （https://github.com/hikaproj）。単独メンテナーのため 3 役を兼任しています。
+  （ https://github.com/hikaproj ）。単独メンテナーのため 3 役を兼任しています。
 - Privacy policy: "This program will not transfer any information to other networked systems
   unless specifically requested by the user or the person installing or operating it."
   通信は、ユーザーが明示的に実行した操作（オンライン一覧の取得、WSL の更新、テンプレート登録など）
